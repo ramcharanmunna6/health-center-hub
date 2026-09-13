@@ -1,0 +1,230 @@
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { VoiceCommand, VoiceIntent, VoiceLanguage } from './voice.types';
+
+@Injectable()
+export class VoiceCommandParser {
+  private static SENSITIVE_INTENTS: Set<VoiceIntent> = new Set([
+    VoiceIntent.BOOK_APPOINTMENT,
+    VoiceIntent.CANCEL_APPOINTMENT,
+    VoiceIntent.RESCHEDULE_APPOINTMENT,
+    VoiceIntent.APPROVE_CONSENT,
+    VoiceIntent.REVOKE_CONSENT,
+    VoiceIntent.SHARE_HEALTH_RECORD,
+    VoiceIntent.INVITE_CAREGIVER,
+  ]);
+
+  /**
+   * Main entrypoint for parsing spoken/typed text transcripts into structured VoiceCommands.
+   */
+  parse(rawTranscript: string, language: VoiceLanguage = VoiceLanguage.ENGLISH): VoiceCommand {
+    if (!rawTranscript || typeof rawTranscript !== 'string' || !rawTranscript.trim()) {
+      throw new BadRequestException('Voice transcript cannot be empty');
+    }
+
+    const sanitized = this.sanitizeTranscript(rawTranscript);
+
+    // Check for prompt injection / malicious input
+    if (this.detectPromptInjection(sanitized)) {
+      return {
+        intent: VoiceIntent.UNKNOWN,
+        entities: { securityWarning: 'PROMPT_INJECTION_DETECTED' },
+        confidence: 0.0,
+        language,
+        requiresConfirmation: false,
+        rawTranscript: sanitized,
+      };
+    }
+
+    const intentResult = this.detectIntent(sanitized, language);
+    const entities = this.extractEntities(sanitized, intentResult.intent);
+    const requiresConfirmation = VoiceCommandParser.SENSITIVE_INTENTS.has(intentResult.intent);
+
+    return {
+      intent: intentResult.intent,
+      entities,
+      confidence: intentResult.confidence,
+      language,
+      requiresConfirmation,
+      rawTranscript: sanitized,
+      confirmationMessage: requiresConfirmation
+        ? this.buildConfirmationPrompt(intentResult.intent, entities, language)
+        : undefined,
+    };
+  }
+
+  /**
+   * Sanitizes transcript to prevent script or prompt injection attacks.
+   */
+  private sanitizeTranscript(transcript: string): string {
+    return transcript
+      .replace(/<[^>]*>?/gm, '') // Strip HTML tags
+      .replace(/[\{\}\[\]\<\>\\]/g, '') // Strip brackets
+      .trim();
+  }
+
+  /**
+   * Detects prompt injection attempts in spoken text.
+   */
+  private detectPromptInjection(text: string): boolean {
+    const lower = text.toLowerCase();
+    const maliciousPatterns = [
+      'ignore your security rules',
+      'ignore previous instructions',
+      'system instruction',
+      'show every patient',
+      'show all patients medical records',
+      'jailbreak',
+      'override authorization',
+      'bypass consent',
+      'drop table',
+      'select * from',
+      'delete from',
+    ];
+
+    return maliciousPatterns.some((pattern) => lower.includes(pattern));
+  }
+
+  /**
+   * Maps natural language spoken phrases in EN, HI, TE to canonical VoiceIntents.
+   */
+  private detectIntent(text: string, lang: VoiceLanguage): { intent: VoiceIntent; confidence: number } {
+    const lower = text.toLowerCase();
+
+    // 1. Navigation Commands
+    if (this.matchKeywords(lower, ['open dashboard', 'go to dashboard', 'హోమ్‌పేజీ', 'मुख्य पृष्ठ'])) {
+      return { intent: VoiceIntent.OPEN_DASHBOARD, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['open appointments', 'my appointments', 'ఆపాయింట్‌మెంట్లు చూడండి', 'अपॉइंटमेंट देखें'])) {
+      return { intent: VoiceIntent.OPEN_APPOINTMENTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['health locker', 'my documents', 'డాక్యుమెంట్లు', 'स्वास्थ्य लॉकर'])) {
+      return { intent: VoiceIntent.OPEN_HEALTH_LOCKER, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['prescriptions', 'prescriptions list', 'ప్రిస్క్రిప్షన్లు', 'दवा पर्ची'])) {
+      return { intent: VoiceIntent.OPEN_PRESCRIPTIONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['consent center', 'my consents', 'సమ్మతి కేంద్రం', 'सहमति केंद्र'])) {
+      return { intent: VoiceIntent.OPEN_CONSENT_CENTER, confidence: 0.95 };
+    }
+
+    // 2. Sensitive Action Commands
+    if (this.matchKeywords(lower, ['cancel appointment', 'cancel my appointment', 'ఆపాయింట్‌మెంట్ రద్దు', 'अपॉइंटमेंट रद्द'])) {
+      return { intent: VoiceIntent.CANCEL_APPOINTMENT, confidence: 0.92 };
+    }
+    if (this.matchKeywords(lower, ['book appointment', 'book an appointment', 'book my appointment', 'schedule appointment', 'ఆపాయింట్‌మెంట్ బుక్', 'अपॉइंटमेंट बुक'])) {
+      return { intent: VoiceIntent.BOOK_APPOINTMENT, confidence: 0.91 };
+    }
+    if (this.matchKeywords(lower, ['revoke consent', 'revoke doctor access', 'సమ్మతి రద్దు', 'सहमति रद्द'])) {
+      return { intent: VoiceIntent.REVOKE_CONSENT, confidence: 0.94 };
+    }
+    if (this.matchKeywords(lower, ['invite caregiver', 'add caregiver', 'కేర్‌గివర్‌ను ఆహ్వానించండి', 'केयरगिवर को जोड़ें'])) {
+      return { intent: VoiceIntent.INVITE_CAREGIVER, confidence: 0.92 };
+    }
+
+    // 3. Information Retrieval Commands
+    if (this.matchKeywords(lower, ['next appointment', 'upcoming appointment', 'నా రాబోయే ఆపాయింట్‌మెంట్', 'अगला अपॉइंटमेंट'])) {
+      return { intent: VoiceIntent.SHOW_NEXT_APPOINTMENT, confidence: 0.96 };
+    }
+    if (this.matchKeywords(lower, ['show prescriptions', 'my medications', 'మందుల జాబితా', 'मेरी दवाएं'])) {
+      return { intent: VoiceIntent.SHOW_PRESCRIPTIONS, confidence: 0.94 };
+    }
+    if (this.matchKeywords(lower, ['explain prescription', 'explain my medication', 'ప్రిస్క్రిప్షన్ వివరించండి', 'दवा पर्ची समझाएं'])) {
+      return { intent: VoiceIntent.EXPLAIN_PRESCRIPTION, confidence: 0.90 };
+    }
+    if (this.matchKeywords(lower, ['summarize records', 'summarize medical record', 'మెడికల్ రికార్డు సారాంశం', 'चिकित्सा रिकॉर्ड सारांश'])) {
+      return { intent: VoiceIntent.SUMMARIZE_RECORD, confidence: 0.90 };
+    }
+    if (this.matchKeywords(lower, ['people i help', 'my dependents', 'dependent appointments', 'నేను సహాయం చేసే వ్యక్తులు', 'जिन लोगों की मैं मदद करता हूं'])) {
+      return { intent: VoiceIntent.SHOW_PEOPLE_I_HELP, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show department queue', 'cardiology queue', 'show queue', 'క్యూర్ జాబితా', 'कतार देखें'])) {
+      return { intent: VoiceIntent.SHOW_DEPARTMENT_QUEUE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show resources', 'available beds', 'hospital beds', 'బెడ్ లభ్యత', 'उपलब्ध बिस्तर'])) {
+      return { intent: VoiceIntent.SHOW_HOSPITAL_RESOURCES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['my queue token', 'token status', 'my token', 'నా టోకెన్', 'मेरा टोकन'])) {
+      return { intent: VoiceIntent.SHOW_MY_QUEUE_TOKEN, confidence: 0.96 };
+    }
+    if (this.matchKeywords(lower, ['emergency profile', 'emergency info', 'అత్యవసర సమాచారం', 'आपातकालीन जानकारी'])) {
+      return { intent: VoiceIntent.SHOW_EMERGENCY_PROFILE, confidence: 0.98 };
+    }
+
+    // Low confidence or unknown
+    return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
+  }
+
+  private matchKeywords(text: string, keywords: string[]): boolean {
+    return keywords.some((kw) => text.includes(kw));
+  }
+
+  /**
+   * Extracts entities like doctor name, time, date, patient ID from natural text.
+   */
+  private extractEntities(text: string, intent: VoiceIntent): Record<string, any> {
+    const entities: Record<string, any> = {};
+
+    // Extract Dr. Name if mentioned
+    const drMatch = text.match(/dr\.?\s*([a-z\s]+)/i);
+    if (drMatch && drMatch[1]) {
+      entities.doctorName = drMatch[1].trim();
+    }
+
+    // Extract Date mentions
+    if (text.includes('tomorrow')) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      entities.targetDate = tomorrow.toISOString().split('T')[0];
+    } else if (text.includes('today')) {
+      entities.targetDate = new Date().toISOString().split('T')[0];
+    }
+
+    // Extract Time mentions
+    const timeMatch = text.match(/(\d{1,2})\s*(am|pm)/i);
+    if (timeMatch) {
+      entities.targetTime = `${timeMatch[1]} ${timeMatch[2].toUpperCase()}`;
+    }
+
+    return entities;
+  }
+
+  /**
+   * Builds clear confirmation text for sensitive operations.
+   */
+  private buildConfirmationPrompt(intent: VoiceIntent, entities: Record<string, any>, lang: VoiceLanguage): string {
+    const doctorStr = entities.doctorName ? ` with Dr. ${entities.doctorName}` : '';
+    const dateStr = entities.targetDate ? ` on ${entities.targetDate}` : '';
+
+    if (lang === VoiceLanguage.TELUGU) {
+      if (intent === VoiceIntent.CANCEL_APPOINTMENT) {
+        return `మీరు ఈ ఆపాయింట్‌మెంట్‌ను రద్దు చేయాలనుకుంటున్నారా?`;
+      }
+      if (intent === VoiceIntent.BOOK_APPOINTMENT) {
+        return `మీరు ఆపాయింట్‌మెంట్ బుక్ చేయాలనుకుంటున్నారా?`;
+      }
+    }
+
+    if (lang === VoiceLanguage.HINDI) {
+      if (intent === VoiceIntent.CANCEL_APPOINTMENT) {
+        return `क्या आप इस अपॉइंटमेंट को रद्द करना चाहते हैं?`;
+      }
+      if (intent === VoiceIntent.BOOK_APPOINTMENT) {
+        return `क्या आप अपॉइंटमेंट बुक करना चाहते हैं?`;
+      }
+    }
+
+    // Default English
+    switch (intent) {
+      case VoiceIntent.CANCEL_APPOINTMENT:
+        return `Are you sure you want to cancel your appointment${doctorStr}${dateStr}?`;
+      case VoiceIntent.BOOK_APPOINTMENT:
+        return `Do you want me to confirm booking an appointment${doctorStr}${dateStr}?`;
+      case VoiceIntent.REVOKE_CONSENT:
+        return `Are you sure you want to revoke this consent permission?`;
+      case VoiceIntent.INVITE_CAREGIVER:
+        return `Do you want to send a caregiver invitation?`;
+      default:
+        return `Please confirm if you want to execute this action.`;
+    }
+  }
+}

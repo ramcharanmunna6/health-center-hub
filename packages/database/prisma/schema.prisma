@@ -1,0 +1,578 @@
+// Prisma Schema for Health Center Hub (Milestone 4 — Inter-Hospital Interoperability & Referrals)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("PATIENT") // PATIENT | DOCTOR | HOSPITAL_STAFF | HOSPITAL_ADMIN | CAREGIVER
+  isMfaEnabled Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  patient           Patient?
+  doctor            Doctor?
+  staff             HospitalStaff?
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+  caregiverAccesses CaregiverAccess[] @relation("CaregiverUserAccess")
+
+  @@map("users")
+}
+
+model Patient {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName         String
+  dateOfBirth      DateTime
+  gender           String
+  bloodGroup       String?
+  phone            String
+  address          String?
+  emergencyContact String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  appointments              Appointment[]
+  medicalRecords            MedicalRecord[]
+  documents                 Document[]
+  prescriptions             Prescription[]
+  accessRequests            AccessRequest[]
+  consents                  Consent[]
+  emergencyProfile          EmergencyProfile?
+  referrals                 Referral[]
+  caregiverAccesses         CaregiverAccess[]
+  queueEntries              QueueEntry[]
+  externalConsents          ExternalConsent[]
+  importedRecordProvenances ImportedRecordProvenance[]
+
+  @@map("patients")
+}
+
+model Hospital {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  address   String
+  phone     String
+  email     String
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  doctors                   Doctor[]
+  staff                     HospitalStaff[]
+  appointments              Appointment[]
+  medicalRecords            MedicalRecord[]
+  documents                 Document[]
+  prescriptions             Prescription[]
+  accessRequests            AccessRequest[]
+  consents                  Consent[]
+  sentReferrals             Referral[]                 @relation("SentReferrals")
+  receivedReferrals         Referral[]                 @relation("ReceivedReferrals")
+  departments               Department[]
+  schedules                 DoctorSchedule[]
+  queueEntries              QueueEntry[]
+  resources                 HospitalResource[]
+  verification              HospitalVerification?
+  integrations              HospitalIntegration[]
+  externalIdentifiers       ExternalIdentifier[]
+  externalConsents          ExternalConsent[]          @relation("ExternalHospitalConsents")
+  importedRecordProvenances ImportedRecordProvenance[] @relation("SourceHospitalProvenances")
+
+  @@map("hospitals")
+}
+
+model Doctor {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospitalId     String
+  hospital       Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  specialization String
+  licenseNumber  String
+  department     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  appointments      Appointment[]
+  medicalRecords    MedicalRecord[]
+  prescriptions     Prescription[]
+  accessRequests    AccessRequest[]
+  consents          Consent[]
+  referralsCreated  Referral[]       @relation("ReferringDoctor")
+  referralsReceived Referral[]       @relation("ReceivingDoctor")
+  schedules         DoctorSchedule[]
+  queueEntries      QueueEntry[]
+
+  @@map("doctors")
+}
+
+model HospitalStaff {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  department String
+  roleTitle  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("hospital_staff")
+}
+
+model Appointment {
+  id              String   @id @default(uuid())
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId        String
+  doctor          Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  department      String
+  appointmentDate DateTime
+  slotTime        String
+  status          String   @default("SCHEDULED") // SCHEDULED | CHECKED_IN | COMPLETED | CANCELLED | RESCHEDULED
+  reason          String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  queueEntry QueueEntry?
+
+  @@unique([doctorId, appointmentDate, slotTime], name: "doctor_slot_unique")
+  @@index([patientId, status])
+  @@map("appointments")
+}
+
+model MedicalRecord {
+  id            String   @id @default(uuid())
+  patientId     String
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId      String
+  doctor        Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  hospitalId    String
+  hospital      Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  type          String   @default("CONSULTATION") // CONSULTATION | DIAGNOSIS | CLINICAL_NOTE | LAB_RESULT | IMAGING_RESULT | DISCHARGE_SUMMARY | FOLLOW_UP
+  title         String
+  summary       String
+  clinicalNotes String?
+  recordDate    DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([patientId])
+  @@map("medical_records")
+}
+
+model Document {
+  id         String    @id @default(uuid())
+  patientId  String
+  patient    Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category   String    @default("OTHER") // PRESCRIPTION | LAB_REPORT | IMAGING | DISCHARGE_SUMMARY | MEDICAL_CERTIFICATE | INSURANCE | OTHER
+  title      String
+  fileName   String
+  mimeType   String
+  size       Int
+  storageKey String    @unique
+  uploadedBy String
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([patientId, category])
+  @@map("documents")
+}
+
+model Prescription {
+  id               String                   @id @default(uuid())
+  patientId        String
+  patient          Patient                  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId         String
+  doctor           Doctor                   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  hospitalId       String
+  hospital         Hospital                 @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  prescriptionDate DateTime                 @default(now())
+  followUpDate     DateTime?
+  notes            String?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+
+  medications PrescriptionMedication[]
+
+  @@index([patientId])
+  @@map("prescriptions")
+}
+
+model PrescriptionMedication {
+  id             String       @id @default(uuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicineName   String
+  dosage         String
+  frequency      String
+  duration       String
+  instructions   String?
+
+  @@map("prescription_medications")
+}
+
+model AccessRequest {
+  id              String    @id @default(uuid())
+  doctorId        String
+  doctor          Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  hospital        Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  patientId       String
+  patient         Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  purpose         String
+  requestedScopes String // Comma-separated scopes: PROFILE,APPOINTMENTS,PRESCRIPTIONS,MEDICAL_RECORDS,LAB_REPORTS,DOCUMENTS,INSURANCE
+  duration        String // CURRENT_VISIT | 1_HOUR | 24_HOURS | CUSTOM
+  customExpiresAt DateTime?
+  status          String    @default("PENDING") // PENDING | APPROVED | DENIED
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  consent Consent?
+
+  @@map("access_requests")
+}
+
+model Consent {
+  id                   String         @id @default(uuid())
+  accessRequestId      String?        @unique
+  accessRequest        AccessRequest? @relation(fields: [accessRequestId], references: [id], onDelete: SetNull)
+  patientId            String
+  patient              Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  requestingHospitalId String
+  hospital             Hospital       @relation(fields: [requestingHospitalId], references: [id], onDelete: Cascade)
+  requestingDoctorId   String
+  doctor               Doctor         @relation(fields: [requestingDoctorId], references: [id], onDelete: Cascade)
+  grantedScopes        String // Comma-separated scopes
+  purpose              String
+  status               String         @default("ACTIVE") // ACTIVE | EXPIRED | REVOKED | DENIED
+  grantedAt            DateTime       @default(now())
+  expiresAt            DateTime
+  revokedAt            DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@index([patientId, requestingDoctorId, status])
+  @@map("consents")
+}
+
+model EmergencyProfile {
+  id                    String   @id @default(uuid())
+  patientId             String   @unique
+  patient               Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  criticalAllergies     String?
+  importantConditions   String?
+  criticalMedications   String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("emergency_profiles")
+}
+
+model Referral {
+  id                  String    @id @default(uuid())
+  patientId           String
+  patient             Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  referringDoctorId   String
+  referringDoctor     Doctor    @relation("ReferringDoctor", fields: [referringDoctorId], references: [id], onDelete: Cascade)
+  sendingHospitalId   String
+  sendingHospital     Hospital  @relation("SentReferrals", fields: [sendingHospitalId], references: [id], onDelete: Cascade)
+  receivingHospitalId String
+  receivingHospital   Hospital  @relation("ReceivedReferrals", fields: [receivingHospitalId], references: [id], onDelete: Cascade)
+  receivingDoctorId   String?
+  receivingDoctor     Doctor?   @relation("ReceivingDoctor", fields: [receivingDoctorId], references: [id], onDelete: SetNull)
+  receivingDepartment String
+  priority            String    @default("ROUTINE") // ROUTINE | URGENT | EMERGENCY
+  clinicalReason      String
+  requestedScopes     String // Comma-separated scopes
+  approvedScopes      String? // Comma-separated scopes approved by patient
+  status              String    @default("PENDING_PATIENT_APPROVAL") // PENDING_PATIENT_APPROVAL | APPROVED | REJECTED_BY_PATIENT | ACCEPTED_BY_HOSPITAL_B | COMPLETED | CANCELLED
+  patientApprovedAt   DateTime?
+  expiresAt           DateTime?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([patientId, status])
+  @@index([receivingHospitalId, status])
+  @@map("referrals")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("ACCESS_REQUEST") // ACCESS_REQUEST | CONSENT_APPROVED | CONSENT_REVOKED | EMERGENCY_ALERT | REFERRAL_REQUEST
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  user      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  role      String
+  action    String
+  resource  String
+  details   String?
+  timestamp DateTime @default(now())
+
+  @@index([actorId, timestamp])
+  @@index([resource])
+  @@map("audit_logs")
+}
+
+model AiInteraction {
+  id         String   @id @default(uuid())
+  userId     String
+  patientId  String
+  operation  String
+  scope      String
+  resourceId String?
+  status     String   @default("SUCCESS")
+  provider   String   @default("DEMO_AI")
+  language   String   @default("en")
+  disclaimer String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, patientId])
+  @@map("ai_interactions")
+}
+
+model CaregiverAccess {
+  id               String    @id @default(uuid())
+  patientId        String
+  patient          Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  caregiverUserId  String
+  caregiverUser    User      @relation("CaregiverUserAccess", fields: [caregiverUserId], references: [id], onDelete: Cascade)
+  invitedByUserId  String
+  relationshipType String    // PARENT | CHILD | SPOUSE | SIBLING | RELATIVE | FRIEND | PROFESSIONAL_CAREGIVER | GUARDIAN | OTHER
+  status           String    @default("PENDING") // PENDING | ACTIVE | EXPIRED | REVOKED | DECLINED
+  grantedScopes    String    // Comma-separated scopes: PROFILE,APPOINTMENTS,PRESCRIPTIONS,MEDICATION_REMINDERS,MEDICAL_RECORDS,DOCUMENTS,LAB_REPORTS,REFERRALS,INSURANCE,EMERGENCY_INFORMATION
+  duration         String?   // 1_DAY | 7_DAYS | 30_DAYS | CUSTOM | UNTIL_REVOKED
+  invitationEmail  String?
+  invitationPhone  String?
+  invitationToken  String?   @unique
+  grantedAt        DateTime?
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([patientId, caregiverUserId, status])
+  @@map("caregiver_access")
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name        String
+  code        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  doctorSchedules DoctorSchedule[]
+  queueEntries    QueueEntry[]
+  resources       HospitalResource[]
+
+  @@unique([hospitalId, code])
+  @@index([hospitalId, isActive])
+  @@map("departments")
+}
+
+model DoctorSchedule {
+  id              String      @id @default(uuid())
+  doctorId        String
+  doctor          Doctor      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  hospital        Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  scheduleDate    DateTime
+  startTime       String      // e.g. "09:00"
+  endTime         String      // e.g. "17:00"
+  slotDuration    Int         @default(15) // minutes
+  maxAppointments Int         @default(20)
+  isAvailable     Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([doctorId, scheduleDate])
+  @@index([hospitalId, scheduleDate])
+  @@map("doctor_schedules")
+}
+
+model QueueEntry {
+  id                   String      @id @default(uuid())
+  hospitalId           String
+  hospital             Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  departmentId         String?
+  department           Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  doctorId             String?
+  doctor               Doctor?     @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  appointmentId        String      @unique
+  appointment          Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patientId            String
+  patient              Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  tokenNumber          String      // e.g. "C-027"
+  priority             String      @default("NORMAL") // NORMAL | PRIORITY | EMERGENCY
+  status               String      @default("WAITING") // WAITING | CALLED | IN_SERVICE | COMPLETED | SKIPPED | CANCELLED
+  checkInTime          DateTime    @default(now())
+  calledTime           DateTime?
+  serviceStartTime     DateTime?
+  serviceEndTime       DateTime?
+  estimatedWaitMinutes Int         @default(15)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([doctorId, status])
+  @@index([departmentId, status])
+  @@index([patientId, status])
+  @@map("queue_entries")
+}
+
+model HospitalResource {
+  id             String      @id @default(uuid())
+  hospitalId     String
+  hospital       Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  department     Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  name           String
+  type           String      @default("BED") // BED | ROOM | EQUIPMENT | SERVICE | OTHER
+  status         String      @default("AVAILABLE") // AVAILABLE | OCCUPIED | MAINTENANCE | UNAVAILABLE | RESERVED
+  capacity       Int         @default(1)
+  availableCount Int         @default(1)
+  description    String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([hospitalId, type])
+  @@index([hospitalId, status])
+  @@map("hospital_resources")
+}
+
+model HospitalVerification {
+  id          String    @id @default(uuid())
+  hospitalId  String    @unique
+  hospital    Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  status      String    @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | REJECTED | SUSPENDED
+  submittedAt DateTime  @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("hospital_verifications")
+}
+
+model HospitalIntegration {
+  id          String   @id @default(uuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name        String
+  adapterType String   @default("SIMULATED") // SIMULATED | FHIR_R4 | CUSTOM_HIS
+  baseUrl     String?
+  authConfig  String?  // Safely abstracted configuration / encrypted JSON
+  status      String   @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | TESTING | ACTIVE | SUSPENDED | REVOKED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  externalIdentifiers       ExternalIdentifier[]
+  importedRecordProvenances ImportedRecordProvenance[]
+
+  @@index([hospitalId, status])
+  @@map("hospital_integrations")
+}
+
+model ExternalIdentifier {
+  id                 String               @id @default(uuid())
+  hospitalId         String
+  hospital           Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  integrationId     String?
+  integration        HospitalIntegration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+  entityType         String               // PATIENT | DOCTOR | HOSPITAL | ENCOUNTER | MEDICAL_RECORD | PRESCRIPTION | DOCUMENT | CONSENT
+  internalEntityId   String               // UUID of internal entity
+  externalSystem     String               // e.g. "ST_JUDE_HIS", "EPIC_EMR"
+  externalId         String               // e.g. "PAT-99120"
+  verificationStatus String               @default("VERIFIED") // VERIFIED | PENDING | UNMATCHED
+  confidenceScore    String               @default("HIGH") // HIGH | MEDIUM | LOW | UNMATCHED
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([hospitalId, entityType, externalSystem, externalId])
+  @@index([internalEntityId, entityType])
+  @@map("external_identifiers")
+}
+
+model ExternalConsent {
+  id                     String    @id @default(uuid())
+  patientId              String
+  patient                Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  externalOrganizationId String
+  externalHospital       Hospital  @relation("ExternalHospitalConsents", fields: [externalOrganizationId], references: [id], onDelete: Cascade)
+  grantedScopes          String    // Comma-separated: PROFILE,MEDICAL_RECORDS,LAB_REPORTS,PRESCRIPTIONS,DOCUMENTS,APPOINTMENTS,INSURANCE
+  purpose                String
+  status                 String    @default("ACTIVE") // ACTIVE | EXPIRED | REVOKED | DENIED
+  grantedAt              DateTime  @default(now())
+  expiresAt              DateTime
+  revokedAt              DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@index([patientId, externalOrganizationId, status])
+  @@map("external_consents")
+}
+
+model ImportedRecordProvenance {
+  id                   String               @id @default(uuid())
+  patientId            String
+  patient              Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  sourceOrganizationId String
+  sourceOrganization   Hospital             @relation("SourceHospitalProvenances", fields: [sourceOrganizationId], references: [id], onDelete: Cascade)
+  integrationId       String?
+  integration          HospitalIntegration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+  resourceType         String               // Patient | Encounter | Observation | DiagnosticReport | MedicationRequest | DocumentReference | Appointment | Consent
+  externalResourceId   String
+  internalEntityId     String
+  internalEntityType   String               // MedicalRecord | Document | Prescription | Appointment
+  importStatus         String               @default("COMPLETED") // COMPLETED | REJECTED | DUPLICATE
+  correlationId        String?
+  dataHash             String?
+  importedAt           DateTime             @default(now())
+
+  @@index([patientId, resourceType])
+  @@index([sourceOrganizationId, resourceType])
+  @@map("imported_record_provenances")
+}
+
+
+
+
