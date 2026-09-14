@@ -101,10 +101,64 @@
 
 ---
 
-## 7. Recommended Operator Reading Sequence
+## 7. Milestone M22 Pilot Continuation Readiness & Governance Closure Documents
 
-1. Start with **[m21-pilot-decision-plan.md](file:///d:/hospital/docs/m21-pilot-decision-plan.md)** and **[m21-pilot-decision-runbook.md](file:///d:/hospital/docs/m21-pilot-decision-runbook.md)** to inspect human decision procedures.
-2. Review **[m21-decision-evidence-standard.md](file:///d:/hospital/docs/m21-decision-evidence-standard.md)** to verify 12-category evaluation evidence.
-3. Review **[m21-controlled-expansion-plan.md](file:///d:/hospital/docs/m21-controlled-expansion-plan.md)** and **[m21-hospital-expansion-gates.md](file:///d:/hospital/docs/m21-hospital-expansion-gates.md)** for sequential level escalation and multi-hospital safety gates.
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **55** | [m22-continuation-readiness-plan.md](file:///d:/hospital/docs/m22-continuation-readiness-plan.md) | Architectural framework for evidence completeness evaluation and readiness state machine. | Steering Committee / Executive |
+| **56** | [m22-evidence-completeness.md](file:///d:/hospital/docs/m22-evidence-completeness.md) | Standardized 12-category evidence framework distinguishing software metrics from human/legal evidence. | DPO / Quality Lead |
+| **57** | [m22-governance-closure-runbook.md](file:///d:/hospital/docs/m22-governance-closure-runbook.md) | Controlled, zero-data-loss pilot closure procedure and post-closure verification. | Hospital Admin / Operator |
+| **58** | [m22-pilot-continuation-runbook.md](file:///d:/hospital/docs/m22-pilot-continuation-runbook.md) | Operational procedure for pilot continuation, level promotion, and unscheduled pause protocol. | Operations Lead / Integration Lead |
+| **59** | [m22-pause-rollback-closure.md](file:///d:/hospital/docs/m22-pause-rollback-closure.md) | Framework comparing pause, rollback, and closure safety principles and data preservation rules. | Incident Response / DBA |
+| **60** | [m22-human-decision-procedure.md](file:///d:/hospital/docs/m22-human-decision-procedure.md) | RBAC governance matrix, advisory recommendation rules, and audit protection safeguards. | Compliance Lead / CISO |
+| **61** | [m22-pilot-status.md](file:///d:/hospital/docs/m22-pilot-status.md) | Operational status report (`PILOT ACTIVATION BLOCKED` / `EVALUATION_PENDING` / `LEVEL_0`). | Executive Sponsor |
+| **62** | [m22-test-report.md](file:///d:/hospital/docs/m22-test-report.md) | 40+ M22 security and governance test suite verification and regression status. | QA Lead / Security Auditor |
+
+---
+
+## 8. Milestone M23 Controlled Pilot Activation & First-Patient Readiness Documents
+
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **63** | [m23-first-patient-activation-runbook.md](file:///d:/hospital/docs/m23-first-patient-activation-runbook.md) | Operational runbook for readiness evaluation, activation sequence, and post-activation monitoring. | Hospital Admin / Operator |
+| **64** | [m23-first-patient-safety-checklist.md](file:///d:/hospital/docs/m23-first-patient-safety-checklist.md) | 10-point atomic pre-enrollment safety transaction checklist. | Clinical Lead / Admin |
+| **65** | [m23-pilot-activation-runbook.md](file:///d:/hospital/docs/m23-pilot-activation-runbook.md) | Server-side controlled activation protocol, guardrails, and atomic failure handling. | Operations Lead |
+| **66** | [m23-patient-enrollment-runbook.md](file:///d:/hospital/docs/m23-patient-enrollment-runbook.md) | 9-stage enrollment sequence, dynamic consent distinction, and rejection triggers. | Health Info Manager |
+| **67** | [m23-integration-readiness.md](file:///d:/hospital/docs/m23-integration-readiness.md) | FHIR R4 gatekeeper pipeline, environment safety boundaries, and SSRF validator rules. | Integration Lead / Security |
+| **68** | [m23-incident-response.md](file:///d:/hospital/docs/m23-incident-response.md) | Operational control matrix for pause, suspend, stop enrollment, rollback, resume, and closure. | Incident Response Team |
+| **69** | [m23-pilot-status.md](file:///d:/hospital/docs/m23-pilot-status.md) | Operational status report (`PILOT ACTIVATION BLOCKED` / `NOT_READY`). | Executive Sponsor |
+| **70** | [m23-test-report.md](file:///d:/hospital/docs/m23-test-report.md) | 50-test M23 security and controlled activation test suite matrix. | QA Lead / Auditor |
+
+---
+
+## 9. Milestone M24 Controlled Pilot Operations & Evidence Capture Documents
+
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **71** | [m24-pilot-operations-plan.md](file:///d:/hospital/docs/m24-pilot-operations-plan.md) | Architectural plan for controlled pilot operations, window tracking, and measurement. | Steering Committee / Operator |
+| **72** | [m24-pilot-health-check.md](file:///d:/hospital/docs/m24-pilot-health-check.md) | Daily health assessment protocol (HEALTHY, DEGRADED, BLOCKED, CRITICAL) and SLA rules. | Operations Lead |
+| **73** | [m24-safety-metrics.md](file:///d:/hospital/docs/m24-safety-metrics.md) | Patient safety telemetry metrics definition, zero clinical outcomes fabrication rule. | Clinical Lead / Admin |
+| **74** | [m24-security-metrics.md](file:///d:/hospital/docs/m24-security-metrics.md) | Security telemetry metrics matrix, zero-PHI redaction, and secret protection rules. | CISO / Security Lead |
+| **75** | [m24-data-quality-report.md](file:///d:/hospital/docs/m24-data-quality-report.md) | 9-point data quality audit scope and zero silent auto-merge enforcement. | Health Info Manager |
+| **76** | [m24-interoperability-report.md](file:///d:/hospital/docs/m24-interoperability-report.md) | FHIR R4 telemetry report and synthetic vs real interoperability labeling. | Integration Lead |
+| **77** | [m24-ai-voice-safety-report.md](file:///d:/hospital/docs/m24-ai-voice-safety-report.md) | AI & Voice safety telemetry report, assistant-only scope, and zero raw audio rule. | AI Safety Lead |
+| **78** | [m24-incident-summary.md](file:///d:/hospital/docs/m24-incident-summary.md) | P1-P4 incident management infrastructure, MTTA/MTTR SLAs, and manual resolution rule. | Incident Response Team |
+| **79** | [m24-pilot-feedback-plan.md](file:///d:/hospital/docs/m24-pilot-feedback-plan.md) | Structured 9-category user feedback plan and separation from clinical evidence. | Operations Lead |
+| **80** | [m24-evidence-package.md](file:///d:/hospital/docs/m24-evidence-package.md) | Structured evidence package specification and labeling standards (VERIFIED, SYNTHETIC). | Quality & Governance Lead |
+| **81** | [m24-governance-recheck.md](file:///d:/hospital/docs/m24-governance-recheck.md) | Governance re-check triggers and automatic pilot pause on approval expiration. | Compliance Lead |
+| **82** | [m24-pilot-status.md](file:///d:/hospital/docs/m24-pilot-status.md) | Operational status report (`PILOT ACTIVATION BLOCKED` / `SYNTHETIC REHEARSAL ONLY`). | Executive Sponsor |
+| **83** | [m24-test-report.md](file:///d:/hospital/docs/m24-test-report.md) | 50-test M24 security and controlled operations test matrix verification. | QA Lead / Auditor |
+
+---
+
+## 10. Recommended Operator Reading Sequence
+
+1. Start with **[m24-pilot-operations-plan.md](file:///d:/hospital/docs/m24-pilot-operations-plan.md)** and **[m24-pilot-health-check.md](file:///d:/hospital/docs/m24-pilot-health-check.md)** to inspect operational window rules and daily health assessments.
+2. Review **[m24-evidence-package.md](file:///d:/hospital/docs/m24-evidence-package.md)** and **[m24-governance-recheck.md](file:///d:/hospital/docs/m24-governance-recheck.md)** for evidence labeling standards and auto-pause protocols.
+3. Review **[m24-safety-metrics.md](file:///d:/hospital/docs/m24-safety-metrics.md)** and **[m24-security-metrics.md](file:///d:/hospital/docs/m24-security-metrics.md)** for telemetry aggregation and PHI redaction rules.
+4. Review **[m24-test-report.md](file:///d:/hospital/docs/m24-test-report.md)** for full security and operations verification results.
+
+
+
 
 

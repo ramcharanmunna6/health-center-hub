@@ -43,9 +43,11 @@ import { ControlledPilotActivationService } from './integrations/controlled-pilo
 import { PilotEvaluationService } from './integrations/pilot-evaluation.service';
 import { PilotFeedbackService, FeedbackCategory } from './integrations/pilot-feedback.service';
 import { PilotDecisionService, DecisionSubmitDto, ExpansionLevelRequestDto } from './integrations/pilot-decision.service';
+import { PilotContinuationService } from './integrations/pilot-continuation.service';
+import { PilotOperationsService } from './integrations/pilot-operations.service';
 
 /**
- * M11 / M16 / M17 / M20 / M21 Interoperability Controller
+ * M11 / M16 / M17 / M20 / M21 / M22 / M23 / M24 Interoperability Controller
  *
  * Provides authenticated REST API for interoperability operations.
  * All endpoints require JWT authentication and role-based access control.
@@ -63,6 +65,8 @@ export class InteroperabilityController {
     private readonly evaluationService: PilotEvaluationService,
     private readonly feedbackService: PilotFeedbackService,
     private readonly decisionService: PilotDecisionService,
+    private readonly continuationService: PilotContinuationService,
+    private readonly operationsService: PilotOperationsService,
   ) {}
 
   // =====================================================================
@@ -901,6 +905,168 @@ export class InteroperabilityController {
   promoteExpansionLevel(@Body() dto: ExpansionLevelRequestDto, @Req() req: any) {
     return this.decisionService.promoteExpansionLevel(
       dto,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      req.user?.hospitalId,
+    );
+  }
+
+  // =====================================================================
+  // M22 — PILOT CONTINUATION READINESS & GOVERNANCE CLOSURE
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get pilot continuation readiness & 12-category evidence completeness (M22)', description: 'Evaluates evidence completeness across 12 categories and returns readiness state.' })
+  @Get('pilot/continuation/readiness')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getContinuationReadiness(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.continuationService.getContinuationReadiness(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Execute controlled pilot governance closure (M22)', description: 'Executes controlled pilot closure under authorized human decision while preserving records.' })
+  @Post('pilot/continuation/closure')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  executeGovernanceClosure(@Body() body: { hospitalId: string; reason: string }, @Req() req: any) {
+    return this.continuationService.closePilotGovernance(
+      body.hospitalId,
+      body.reason,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      req.user?.hospitalId,
+    );
+  }
+
+  // =====================================================================
+  // M23 — CONTROLLED PILOT ACTIVATION & FIRST-PATIENT READINESS
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get M23 controlled pilot activation readiness status', description: 'Evaluates readiness for controlled pilot activation (PILOT ACTIVATION BLOCKED vs READY_FOR_ACTIVATION).' })
+  @Get('pilot/activation/readiness')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getM23ActivationReadiness(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.activationService.getM23ActivationReadiness(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Evaluate first-patient pre-enrollment safety transaction (M23)', description: 'Executes pre-enrollment safety transaction checking pilot state, identity link, dynamic consent, and RBAC authorization.' })
+  @Post('pilot/patient/pre-enrollment-check')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  evaluatePreEnrollmentSafety(
+    @Body()
+    body: {
+      hospitalId: string;
+      patientId: string;
+      identityConfidence?: number;
+      isAmbiguousIdentity?: boolean;
+      consentStatus?: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'MISSING';
+    },
+    @Req() req: any,
+  ) {
+    return this.activationService.evaluatePreEnrollmentSafety(
+      body.hospitalId,
+      body.patientId,
+      req.user?.userId || 'staff-user',
+      req.user?.role || UserRole.DOCTOR,
+      {
+        identityConfidence: body.identityConfidence,
+        isAmbiguousIdentity: body.isAmbiguousIdentity,
+        consentStatus: body.consentStatus,
+        userHospitalId: req.user?.hospitalId,
+      },
+    );
+  }
+
+  @ApiOperation({ summary: 'Get M23 pilot operational & safety metrics (M23)', description: 'Exposes PHI-sanitized telemetry counters for activation, enrollment, identity, consent, and incident events.' })
+  @Get('pilot/metrics')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getM23PilotMetrics(@Query('hospitalId') hospitalId: string) {
+    return this.activationService.getPilotMetrics(hospitalId || 'default-hospital-1');
+  }
+
+  // =====================================================================
+  // M24 — CONTROLLED PILOT OPERATIONS & EVIDENCE CAPTURE
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get pilot operating window & status (M24)', description: 'Returns planned start/end dates, expansion level, and operational status.' })
+  @Get('pilot/operations/window')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getPilotWindow(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.operationsService.getPilotWindow(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Execute safe daily pilot health check (M24)', description: 'Returns daily health state (HEALTHY, DEGRADED, BLOCKED, CRITICAL) without exposing PHI.' })
+  @Get('pilot/operations/health')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  executeDailyHealthCheck(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.operationsService.executeDailyHealthCheck(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Generate structured pilot evidence package (M24)', description: 'Returns evidence items clearly labeled VERIFIED, UNVERIFIED, or SYNTHETIC.' })
+  @Get('pilot/operations/evidence-package')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  generateEvidencePackage(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.operationsService.generateEvidencePackage(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'List hospital pilot incidents (M24)', description: 'Retrieves tenant-isolated P1-P4 incidents.' })
+  @Get('pilot/incidents')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getIncidents(@Query('hospitalId') hospitalId: string) {
+    return this.operationsService.getHospitalIncidents(hospitalId || 'default-hospital-1');
+  }
+
+  @ApiOperation({ summary: 'Report a pilot operational incident (M24)', description: 'Logs a new tenant-scoped incident with zero PHI.' })
+  @Post('pilot/incidents')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  reportIncident(
+    @Body()
+    body: {
+      hospitalId: string;
+      severity: 'P1' | 'P2' | 'P3' | 'P4';
+      category: 'SECURITY' | 'PRIVACY' | 'IDENTITY' | 'INTEGRATION' | 'SYSTEM';
+      summary: string;
+      responsibleTeam?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.operationsService.reportIncident(
+      body,
+      req.user?.userId || 'user-1',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      req.user?.hospitalId,
+    );
+  }
+
+  @ApiOperation({ summary: 'Update incident status (M24)', description: 'Updates incident to ACKNOWLEDGED or RESOLVED.' })
+  @Patch('pilot/incidents/:id/status')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  updateIncidentStatus(
+    @Param('id') id: string,
+    @Body() body: { hospitalId: string; status: 'ACKNOWLEDGED' | 'RESOLVED' },
+    @Req() req: any,
+  ) {
+    return this.operationsService.updateIncidentStatus(
+      id,
+      body.hospitalId,
+      body.status,
       req.user?.userId || 'admin-user',
       req.user?.role || UserRole.HOSPITAL_ADMIN,
       req.user?.hospitalId,

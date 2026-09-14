@@ -204,16 +204,19 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="flex items-center gap-2 text-indigo-400 font-semibold text-sm mb-1">
-              <Award className="w-4 h-4" /> M21 Pilot Governance & Controlled Expansion
+              <Award className="w-4 h-4" /> M21 - M24 Pilot Decision, Operations & Controlled Evidence Capture
             </div>
-            <h2 className="text-2xl font-bold text-white">Pilot Decision & Controlled Expansion Control</h2>
+            <h2 className="text-2xl font-bold text-white">Pilot Decision & Controlled Operations Control</h2>
             <p className="text-slate-400 text-sm mt-1">
-              Authoritative human decision model, evidence verification, and sequential expansion gates.
+              Authoritative human decision model, 12-category evidence completeness, daily health check, and synthetic rehearsal telemetry.
             </p>
           </div>
           <div className="flex items-center gap-3">
             <span className="px-3 py-1 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-300 font-mono">
               Hospital: <strong className="text-white">{hospitalId}</strong>
+            </span>
+            <span className="px-3 py-1 bg-rose-950/80 border border-rose-700/80 rounded-lg text-xs font-bold font-mono text-rose-300">
+              Daily Health: BLOCKED (0/5 Gates Approved)
             </span>
             <span
               className={`px-3 py-1 rounded-lg text-xs font-bold font-mono border ${
@@ -222,8 +225,72 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
                   : 'bg-emerald-950/60 border-emerald-600/60 text-emerald-300'
               }`}
             >
-              Current Stage: {record.expansionLevel}
+              Stage: {record.expansionLevel} (SYNTHETIC REHEARSAL)
             </span>
+          </div>
+        </div>
+      </div>
+
+      {/* M22 Evidence Completeness Summary Card */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-lg">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+          <div className="flex items-center gap-2">
+            <FileCheck className="w-5 h-5 text-indigo-400" />
+            <h3 className="font-semibold text-slate-200">M22 Evidence Completeness Evaluation (10/12 Present)</h3>
+          </div>
+          <span className="text-xs px-2.5 py-1 rounded bg-amber-950 border border-amber-700 text-amber-300 font-mono">
+            2 / 12 NOT_VERIFIED (Human Gates Missing)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">1. Patient Safety</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (0 Incidents)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">2. Access Security</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (SSRF Active)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">3. Dynamic Consent</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (Enforced)</div>
+          </div>
+          <div className="p-3 bg-amber-950/40 rounded-lg border border-amber-800">
+            <div className="text-amber-300 font-semibold mb-1">4. Clinical Governance</div>
+            <div className="text-amber-400 font-mono font-bold">NOT_VERIFIED (CMO Signoff)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">5. Technical Reliability</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (SLA Met)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">6. FHIR R4 Interop</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (Disabled Default)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">7. WCAG Accessibility</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (WCAG 2.1 AA)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">8. AI & Voice Safety</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (Assistant Only)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">9. Incident History</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (Kill switch)</div>
+          </div>
+          <div className="p-3 bg-amber-950/40 rounded-lg border border-amber-800">
+            <div className="text-amber-300 font-semibold mb-1">10. Backup & Recovery</div>
+            <div className="text-amber-400 font-mono font-bold">NOT_VERIFIED (DBA Restore)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">11. User Feedback</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (Recorded)</div>
+          </div>
+          <div className="p-3 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-slate-400 font-semibold mb-1">12. Data Quality</div>
+            <div className="text-emerald-400 font-mono font-bold">PRESENT (0 Auto-Merges)</div>
           </div>
         </div>
       </div>

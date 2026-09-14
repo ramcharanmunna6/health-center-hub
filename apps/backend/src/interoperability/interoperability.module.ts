@@ -23,10 +23,12 @@ import { FirstPatientGateService } from './integrations/first-patient-gate.servi
 import { ControlledPilotActivationService } from './integrations/controlled-pilot-activation.service';
 import { PilotEvaluationService } from './integrations/pilot-evaluation.service';
 import { PilotDecisionService } from './integrations/pilot-decision.service';
+import { PilotContinuationService } from './integrations/pilot-continuation.service';
+import { PilotOperationsService } from './integrations/pilot-operations.service';
 import { SsrfValidatorService } from '../alerting/security/ssrf-validator.service';
 
 /**
- * M11 / M12 / M16 / M17 / M20 / M21 Interoperability & Pilot Execution Readiness Module
+ * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 Interoperability & Pilot Execution Readiness Module
  */
 @Module({
   imports: [PrismaModule, AuditModule, FhirModule],
@@ -45,6 +47,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     ControlledPilotActivationService,
     PilotEvaluationService,
     PilotDecisionService,
+    PilotContinuationService,
+    PilotOperationsService,
     SsrfValidatorService,
     AdapterRegistryService,
     NetworkSafetyService,
@@ -67,6 +71,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     ControlledPilotActivationService,
     PilotEvaluationService,
     PilotDecisionService,
+    PilotContinuationService,
+    PilotOperationsService,
     AdapterRegistryService,
     NetworkSafetyService,
     DemoIntegrationAdapter,
