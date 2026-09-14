@@ -26,12 +26,14 @@ import { ClinicalModule } from './clinical/clinical.module';
 import { HealthModule } from './health/health.module';
 import { InteroperabilityModule } from './interoperability/interoperability.module';
 import { ObservabilityModule } from './common/observability/observability.module';
+import { AlertingModule } from './alerting/alerting.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware';
 
 @Module({
   imports: [
     ObservabilityModule,
+    AlertingModule,
     PrismaModule,
     AuditModule,
     AuthModule,

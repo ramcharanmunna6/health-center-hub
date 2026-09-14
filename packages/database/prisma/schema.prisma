@@ -95,6 +95,8 @@ model Hospital {
   fhirImportRequests        FhirImportRequest[]
   fhirExportRequests        FhirExportRequest[]        @relation("TargetHospitalExportRequests")
   pilotEnrollments          PilotCohortEnrollment[]
+  incidents                 Incident[]
+  webhookDestinations       WebhookDestination[]
 
   @@map("hospitals")
 }
@@ -679,6 +681,76 @@ model PilotCohortEnrollment {
   @@index([hospitalId, status])
   @@map("pilot_cohort_enrollments")
 }
+
+model Incident {
+  id               String    @id @default(uuid())
+  hospitalId       String?
+  hospital         Hospital? @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  ruleId           String
+  severity         String    // INFO | WARNING | CRITICAL
+  status           String    @default("OPEN") // OPEN | ACKNOWLEDGED | RESOLVED
+  title            String
+  safeSummary      String
+  correlationId    String?
+  deduplicationKey String    @unique
+  firstDetectedAt  DateTime  @default(now())
+  lastDetectedAt   DateTime  @default(now())
+  acknowledgedAt   DateTime?
+  acknowledgedBy   String?
+  resolvedAt       DateTime?
+  resolvedBy       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  deliveryLogs WebhookDeliveryLog[]
+
+  @@index([hospitalId, status])
+  @@index([ruleId, status])
+  @@map("incidents")
+}
+
+model WebhookDestination {
+  id              String    @id @default(uuid())
+  name            String
+  destinationType String    @default("DEMO") // DEMO | LOCAL | HTTP_WEBHOOK
+  environment     String    @default("DEMO") // DEMO | SANDBOX | PILOT | PRODUCTION
+  hospitalId      String?
+  hospital        Hospital? @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  url             String
+  secretHash      String?
+  enabled         Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  deliveryLogs WebhookDeliveryLog[]
+
+  @@index([hospitalId, enabled])
+  @@map("webhook_destinations")
+}
+
+model WebhookDeliveryLog {
+  id             String             @id @default(uuid())
+  destinationId  String
+  destination    WebhookDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  incidentId     String?
+  incident       Incident?          @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  eventType      String
+  idempotencyKey String             @unique
+  status         String             // PENDING | DELIVERED | FAILED | BLOCKED | RETRYING
+  attempts       Int                @default(0)
+  maxAttempts    Int                @default(3)
+  lastStatusCode Int?
+  failureReason  String?
+  deliveredAt    DateTime?
+  nextRetryAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([destinationId, status])
+  @@index([incidentId])
+  @@map("webhook_delivery_logs")
+}
+
 
 
 
