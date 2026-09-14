@@ -1,13 +1,28 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as dotenv from 'dotenv';
 import { AppModule } from './app.module';
+import { EnvironmentSafetyService } from './common/environment-safety.service';
 
 dotenv.config({ path: '../../.env' });
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
+
+  // Enable graceful shutdown lifecycle hooks (SIGINT, SIGTERM)
+  app.enableShutdownHooks();
+
+  // Validate environment safety on startup
+  const envSafety = app.get(EnvironmentSafetyService);
+  const validation = envSafety.validateEnvironment();
+
+  if (!validation.isValid) {
+    logger.warn(`Environment Validation Warning: Missing required variables: ${validation.missingRequired.join(', ')}`);
+  } else {
+    logger.log(`Environment validated cleanly (Tier: ${validation.environment}, PilotMode: ${validation.isPilotModeEnabled})`);
+  }
 
   // Enable CORS for frontend integration
   app.enableCors({
@@ -42,8 +57,8 @@ async function bootstrap() {
 
   const port = process.env.PORT || 4000;
   await app.listen(port);
-  console.log(`\n🏥 Health Center Hub Backend API running on: http://localhost:${port}/api/v1`);
-  console.log(`📘 OpenAPI Swagger Documentation: http://localhost:${port}/api/docs\n`);
+  logger.log(`🏥 Health Center Hub Backend API running on: http://localhost:${port}/api/v1`);
+  logger.log(`📘 OpenAPI Swagger Documentation: http://localhost:${port}/api/docs`);
 }
 
 bootstrap();

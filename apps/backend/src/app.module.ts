@@ -26,6 +26,7 @@ import { ClinicalModule } from './clinical/clinical.module';
 import { HealthModule } from './health/health.module';
 import { InteroperabilityModule } from './interoperability/interoperability.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware';
 
 @Module({
   imports: [
@@ -59,7 +60,6 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestIdMiddleware).forRoutes('*');
+    consumer.apply(RequestIdMiddleware, SafeLoggerMiddleware).forRoutes('*');
   }
 }
-

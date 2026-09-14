@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException, NotFoundException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { HealthController } from '../health/health.controller';
+import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { AuthService } from '../auth/auth.service';
 import { HospitalsService } from '../hospitals/hospitals.service';
 import { TimelineService } from '../timeline/timeline.service';
@@ -100,6 +101,7 @@ describe('Milestone 10 — Real-Hospital Pilot Readiness & Security Hardening Te
         TimelineService,
         MedicationSafetyService,
         DuplicateTestService,
+        EnvironmentSafetyService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAuditService },
         { provide: JwtService, useValue: mockJwtService },

@@ -1,9 +1,13 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Controller('v1/health')
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly envSafety: EnvironmentSafetyService,
+  ) {}
 
   @Get()
   getHealth() {
@@ -32,5 +36,31 @@ export class HealthController {
         message: 'Database connectivity health check failed',
       });
     }
+  }
+
+  @Get('details')
+  async getDetails() {
+    const configSummary = this.envSafety.getSafeConfigSummary();
+    let dbStatus = 'disconnected';
+
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      dbStatus = 'connected';
+    } catch {
+      dbStatus = 'disconnected';
+    }
+
+    return {
+      status: dbStatus === 'connected' ? 'healthy' : 'degraded',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+      version: '1.0.0-pilot',
+      database: {
+        status: dbStatus,
+        provider: 'postgresql',
+        canonical: true,
+      },
+      configuration: configSummary,
+    };
   }
 }
