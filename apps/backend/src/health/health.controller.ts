@@ -73,6 +73,13 @@ export class HealthController {
       },
       metricsSummary,
       configuration: configSummary,
+      governance: {
+        baselineTag: 'm14-complete',
+        firstPatientGateStatus: 'NOT_VERIFIED', // Human sign-off required prior to real patient enrollment
+        complianceCertification: 'NONE_CLAIMED',
+        realPatientData: 'NONE',
+        externalConnectivity: 'DISABLED_BY_DEFAULT',
+      },
     };
   }
 

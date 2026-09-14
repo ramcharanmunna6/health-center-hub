@@ -18,21 +18,11 @@ import { PrePilotSyntheticTestService } from './integrations/pre-pilot-synthetic
 import { FhirCapabilityService } from './fhir/fhir-capability.service';
 import { PilotMetricsService } from './integrations/pilot-metrics.service';
 import { PilotFeedbackService } from './integrations/pilot-feedback.service';
+import { PilotExecutionReadinessService } from './integrations/pilot-execution-readiness.service';
+import { SsrfValidatorService } from '../alerting/security/ssrf-validator.service';
 
 /**
- * M11 / M12 Interoperability Module
- *
- * Provides the full interoperability stack including:
- * - Integration lifecycle & pilot governance (M11.1, M11.7, M12)
- * - Adapter registry & site-specific adapters (M11.1, M11.7)
- * - External identifier foundation (M11.1)
- * - Data provenance foundation (M11.1)
- * - FHIR R4 layer & validation (M11.2)
- * - External Consent & Authorization (M11.3)
- * - Patient identity matching (M11.4)
- * - FHIR Import & Export (M11.5, M11.6)
- * - Hospital Pilot & Real Integration Readiness (M11.7)
- * - Controlled Hospital Pilot Onboarding, Synthetic Tests & Operational Monitoring (M12)
+ * M11 / M12 / M16 Interoperability & Pilot Execution Readiness Module
  */
 @Module({
   imports: [PrismaModule, AuditModule, FhirModule],
@@ -46,6 +36,8 @@ import { PilotFeedbackService } from './integrations/pilot-feedback.service';
     FhirCapabilityService,
     PilotMetricsService,
     PilotFeedbackService,
+    PilotExecutionReadinessService,
+    SsrfValidatorService,
     AdapterRegistryService,
     NetworkSafetyService,
     DemoIntegrationAdapter,
@@ -62,6 +54,7 @@ import { PilotFeedbackService } from './integrations/pilot-feedback.service';
     FhirCapabilityService,
     PilotMetricsService,
     PilotFeedbackService,
+    PilotExecutionReadinessService,
     AdapterRegistryService,
     NetworkSafetyService,
     DemoIntegrationAdapter,
@@ -72,4 +65,3 @@ import { PilotFeedbackService } from './integrations/pilot-feedback.service';
   ],
 })
 export class InteroperabilityModule {}
-
