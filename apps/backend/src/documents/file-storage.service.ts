@@ -73,9 +73,13 @@ export class FileStorageService {
   }
 
   getFileStream(storageKey: string): fs.ReadStream {
+    if (!storageKey || storageKey.includes('..') || storageKey.includes('/') || storageKey.includes('\\')) {
+      throw new BadRequestException('Security Violation: Path traversal attack detected in document storage key');
+    }
+
     // Sanitize key
     const safeKey = path.basename(storageKey);
-    const filePath = path.join(this.storageDir, safeKey);
+    const filePath = path.resolve(this.storageDir, safeKey);
 
     if (!filePath.startsWith(this.storageDir) || !fs.existsSync(filePath)) {
       throw new NotFoundException('Requested medical document file not found on private storage');

@@ -54,6 +54,9 @@ model Patient {
   queueEntries              QueueEntry[]
   externalConsents          ExternalConsent[]
   importedRecordProvenances ImportedRecordProvenance[]
+  fhirImportRequests        FhirImportRequest[]
+  fhirExportRequests        FhirExportRequest[]
+  pilotEnrollments          PilotCohortEnrollment[]
 
   @@map("patients")
 }
@@ -64,7 +67,7 @@ model Hospital {
   code      String   @unique
   address   String
   phone     String
-  email     String
+  email     String   @unique
   status    String   @default("ACTIVE")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -88,6 +91,9 @@ model Hospital {
   externalIdentifiers       ExternalIdentifier[]
   externalConsents          ExternalConsent[]          @relation("ExternalHospitalConsents")
   importedRecordProvenances ImportedRecordProvenance[] @relation("SourceHospitalProvenances")
+  fhirImportRequests        FhirImportRequest[]
+  fhirExportRequests        FhirExportRequest[]        @relation("TargetHospitalExportRequests")
+  pilotEnrollments          PilotCohortEnrollment[]
 
   @@map("hospitals")
 }
@@ -494,21 +500,37 @@ model HospitalVerification {
 }
 
 model HospitalIntegration {
-  id          String   @id @default(uuid())
-  hospitalId  String
-  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  name        String
-  adapterType String   @default("SIMULATED") // SIMULATED | FHIR_R4 | CUSTOM_HIS
-  baseUrl     String?
-  authConfig  String?  // Safely abstracted configuration / encrypted JSON
-  status      String   @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | TESTING | ACTIVE | SUSPENDED | REVOKED
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String    @id @default(uuid())
+  hospitalId      String
+  hospital        Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name            String
+  integrationType String    @default("OTHER") // FHIR | HIS | EMR | OTHER
+  adapterType     String    @default("DEMO")  // DEMO | FHIR_R4 | CUSTOM_HIS | SIMULATED
+  environment           String    @default("DEMO")  // DEMO | SANDBOX | PILOT | PRODUCTION
+  baseUrl               String?
+  authConfig            String?   // Safely abstracted configuration / encrypted JSON
+  status                String    @default("PENDING") // PENDING | UNDER_REVIEW | APPROVED | TESTING | ACTIVE | SUSPENDED | REVOKED
+  healthStatus          String    @default("UNKNOWN") // UNKNOWN | HEALTHY | DEGRADED | UNAVAILABLE | DISABLED | REVOKED
+  lastHealthCheckAt     DateTime?
+  healthCheckDetails    String?
+  supportedCapabilities String?   // JSON string or comma-separated capabilities
+  lastCapabilityCheckAt DateTime?
+  isPilotApproved       Boolean   @default(false)
+  pilotApprovedBy       String?
+  pilotApprovedAt       DateTime?
+  approvedAt            DateTime?
+  activatedAt           DateTime?
+  revokedAt             DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   externalIdentifiers       ExternalIdentifier[]
   importedRecordProvenances ImportedRecordProvenance[]
+  fhirImportRequests        FhirImportRequest[]
+  fhirExportRequests        FhirExportRequest[]
 
   @@index([hospitalId, status])
+  @@index([hospitalId, environment])
   @@map("hospital_integrations")
 }
 
@@ -522,8 +544,12 @@ model ExternalIdentifier {
   internalEntityId   String               // UUID of internal entity
   externalSystem     String               // e.g. "ST_JUDE_HIS", "EPIC_EMR"
   externalId         String               // e.g. "PAT-99120"
-  verificationStatus String               @default("VERIFIED") // VERIFIED | PENDING | UNMATCHED
+  verificationStatus String               @default("VERIFIED") // VERIFIED | PENDING_VERIFICATION | CANDIDATE | UNMATCHED | REJECTED
   confidenceScore    String               @default("HIGH") // HIGH | MEDIUM | LOW | UNMATCHED
+  matchingSignals    String?              // Comma-separated matching signals
+  verifiedBy         String?              // Actor ID who verified/confirmed
+  verifiedAt         DateTime?
+  rejectionReason    String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 
@@ -571,6 +597,86 @@ model ImportedRecordProvenance {
   @@index([patientId, resourceType])
   @@index([sourceOrganizationId, resourceType])
   @@map("imported_record_provenances")
+}
+
+model FhirImportRequest {
+  id                 String               @id @default(uuid())
+  hospitalId         String
+  hospital           Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  integrationId     String?
+  integration        HospitalIntegration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+  targetPatientId    String
+  patient            Patient              @relation(fields: [targetPatientId], references: [id], onDelete: Cascade)
+  externalPatientId  String
+  status             String               @default("PENDING") // PENDING | VALIDATING | AUTHORIZED | IMPORTING | COMPLETED | PARTIAL | REJECTED | FAILED
+  purpose            String               @default("Continuing treatment")
+  requestedResources String?              // Comma-separated: Patient,Observation,DiagnosticReport,MedicationRequest,DocumentReference,Appointment
+  requestedScopes    String?              // Comma-separated: PROFILE,MEDICAL_RECORDS,LAB_REPORTS,PRESCRIPTIONS,DOCUMENTS,APPOINTMENTS
+  resourceCount      Int                  @default(0)
+  importedCount      Int                  @default(0)
+  rejectedCount      Int                  @default(0)
+  failureReason      String?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  failedAt           DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([targetPatientId, status])
+  @@map("fhir_import_requests")
+}
+
+model FhirExportRequest {
+  id                      String               @id @default(uuid())
+  patientId               String
+  patient                 Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  targetOrganizationId    String
+  targetOrganization      Hospital             @relation("TargetHospitalExportRequests", fields: [targetOrganizationId], references: [id], onDelete: Cascade)
+  integrationId          String?
+  integration             HospitalIntegration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+  targetExternalPatientId String?
+  identityLinkId          String?
+  status                  String               @default("PENDING") // PENDING | VALIDATING | AUTHORIZED | PREPARING | READY | EXPORTING | COMPLETED | PARTIAL | REJECTED | FAILED
+  purpose                 String               @default("External sharing")
+  requestedScopes         String               // Comma-separated: PROFILE,MEDICAL_RECORDS,LAB_REPORTS,PRESCRIPTIONS,DOCUMENTS,APPOINTMENTS
+  resourceTypes           String?              // Comma-separated allowed resource types
+  resourceCount           Int                  @default(0)
+  exportedCount           Int                  @default(0)
+  rejectedCount           Int                  @default(0)
+  failureReason           String?
+  rejectionReason         String?
+  receiptId               String?
+  deliveredAt             DateTime?
+  preparedBundlePayload   String?
+  createdBy               String?
+  startedAt               DateTime?
+  completedAt             DateTime?
+  failedAt                DateTime?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+
+  @@index([targetOrganizationId, status])
+  @@index([patientId, status])
+  @@map("fhir_export_requests")
+}
+
+model PilotCohortEnrollment {
+  id         String   @id @default(uuid())
+  patientId  String
+  patient    Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  status     String   @default("ENROLLED") // ENROLLED | SUSPENDED | WITHDRAWN
+  enrolledAt DateTime @default(now())
+  enrolledBy String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([patientId, hospitalId])
+  @@index([hospitalId, status])
+  @@map("pilot_cohort_enrollments")
 }
 
 

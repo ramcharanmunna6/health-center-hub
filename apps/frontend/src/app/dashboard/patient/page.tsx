@@ -48,9 +48,17 @@ export default function PatientDashboard() {
   const [hospitals, setHospitals] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
   
-  // Consent & Emergency & Referral State
+  // Consent & Emergency & Referral & Cohort State
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [activeConsents, setActiveConsents] = useState<any[]>([]);
+  const [externalConsents, setExternalConsents] = useState<any[]>([]);
+  const [cohortStatus, setCohortStatus] = useState<any>(null);
+  const [importedRecords, setImportedRecords] = useState<any[]>([]);
+  const [showGrantExtConsentModal, setShowGrantExtConsentModal] = useState(false);
+  const [extOrgId, setExtOrgId] = useState('');
+  const [extPurpose, setExtPurpose] = useState('Continuing treatment');
+  const [extScopes, setExtScopes] = useState<string[]>(['PROFILE', 'MEDICAL_RECORDS', 'LAB_REPORTS']);
+  const [extDurationDays, setExtDurationDays] = useState('30');
   const [emergencyProfile, setEmergencyProfile] = useState<any>(null);
   const [accessHistory, setAccessHistory] = useState<any[]>([]);
   const [referrals, setReferrals] = useState<any[]>([]);
@@ -155,6 +163,18 @@ export default function PatientDashboard() {
       setAccessHistory(history || []);
       setReferrals(refList || []);
       setCaregivers(cgData || []);
+
+      if (pat?.id) {
+        apiRequest(`/v1/interoperability/consents?patientId=${pat.id}`)
+          .then((extCons) => setExternalConsents(extCons || []))
+          .catch(() => {});
+        apiRequest('/v1/interoperability/imports')
+          .then((imps) => setImportedRecords(imps || []))
+          .catch(() => {});
+        apiRequest('/v1/interoperability/cohort')
+          .then((c) => setCohortStatus(c))
+          .catch(() => {});
+      }
       
       if (emg) {
         setEmergencyProfile(emg.emergencyProfile);
@@ -443,6 +463,56 @@ export default function PatientDashboard() {
       loadAllData();
     } catch (err: any) {
       setError(err.message || 'Failed to revoke consent grant');
+    }
+  };
+
+  const handleGrantExternalConsent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extOrgId) {
+      setError('Please select an external hospital organization.');
+      return;
+    }
+    if (extScopes.length === 0) {
+      setError('Please select at least one data-sharing scope.');
+      return;
+    }
+    setError('');
+    setSuccess('');
+    try {
+      await apiRequest('/v1/interoperability/consents', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: patientData.id,
+          externalOrganizationId: extOrgId,
+          grantedScopes: extScopes,
+          purpose: extPurpose || 'Continuing treatment',
+          durationDays: parseInt(extDurationDays, 10) || 30,
+        }),
+      });
+      setSuccess('External hospital data-sharing consent granted successfully.');
+      setShowGrantExtConsentModal(false);
+      const extCons = await apiRequest(`/v1/interoperability/consents?patientId=${patientData.id}`);
+      setExternalConsents(extCons || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to grant external consent');
+    }
+  };
+
+  const handleRevokeExternalConsent = async (consentId: string) => {
+    if (!confirm('Are you sure you want to revoke external data-sharing consent for this hospital? Access will be immediately terminated server-side.')) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    try {
+      await apiRequest(`/v1/interoperability/consents/${consentId}`, {
+        method: 'DELETE',
+      });
+      setSuccess('External data-sharing consent revoked successfully.');
+      const extCons = await apiRequest(`/v1/interoperability/consents?patientId=${patientData.id}`);
+      setExternalConsents(extCons || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to revoke external consent');
     }
   };
 
@@ -1284,6 +1354,26 @@ export default function PatientDashboard() {
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 You control access to your medical records. Instantly revoke any doctor or hospital access.
+              </p>
+            </div>
+
+            {/* M11.7 — Pilot Cohort & Interoperability Transparency Card */}
+            <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200 rounded-xl p-4 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  <span className="font-bold text-slate-800">Hospital Pilot Cohort & Interoperability Status</span>
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  cohortStatus?.isEnrolled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                }`}>
+                  {cohortStatus?.isEnrolled ? 'ENROLLED IN PILOT COHORT' : 'NOT ENROLLED IN PILOT'}
+                </span>
+              </div>
+              <p className="text-slate-600">
+                {cohortStatus?.isEnrolled
+                  ? `Your record is enrolled in the controlled interoperability pilot with ${cohortStatus?.activeHospital?.name || 'your healthcare organization'}. Data sharing strictly requires explicit M11.3 patient consent and verified identity link.`
+                  : 'Your account is standard. Optional participation in hospital pilot integration programs will require explicit consent.'}
               </p>
             </div>
 

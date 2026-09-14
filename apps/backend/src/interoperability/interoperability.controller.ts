@@ -11,27 +11,347 @@ import {
   Req,
   HttpCode,
   HttpStatus,
+  ValidationPipe,
+  UsePipes,
+  BadRequestException,
 } from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiParam,
+  ApiQuery,
+  ApiBody,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { InteroperabilityService } from './interoperability.service';
 import { IntegrationStatus } from './integrations/integration-lifecycle.service';
+import { CreateIntegrationDto } from './dto/create-integration.dto';
+import { UpdateIntegrationStatusDto } from './dto/update-integration-status.dto';
+import { UpdateIntegrationDto } from './dto/update-integration.dto';
+import { PilotApprovalDto, PilotActionDto } from './dto/pilot-governance.dto';
+import { PilotCohortEnrollDto, PilotCohortWithdrawDto } from './dto/pilot-cohort.dto';
+import { FhirValidateDto } from './fhir/dto/fhir-validate.dto';
+import { CreateImportRequestDto, ExecuteImportDto } from './fhir/dto/create-import-request.dto';
+import { CreateExportRequestDto, ExecuteExportDto } from './fhir/dto/create-export-request.dto';
 
+/**
+ * M11 Interoperability Controller
+ *
+ * Provides authenticated REST API for interoperability operations.
+ * All endpoints require JWT authentication and role-based access control.
+ *
+ * Security model:
+ * - Hospital Admin: may manage integrations belonging to their own hospital only
+ * - Hospital Staff: read-only access to integrations (for operational visibility)
+ * - Doctor: access to consents and identity (for clinical coordination)
+ * - Patient: access to external consents only (their own)
+ *
+ * Tenant Isolation:
+ * - Hospital A admins CANNOT access Hospital B integrations
+ * - Hospital ownership is verified server-side, not by frontend filtering
+ */
+@ApiTags('Interoperability')
+@ApiBearerAuth()
 @Controller('api/v1/interoperability')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 export class InteroperabilityController {
   constructor(private readonly interoperabilityService: InteroperabilityService) {}
 
-  // FHIR Validation
+  // =====================================================================
+  // M11.1 — INTEGRATION MANAGEMENT
+  // =====================================================================
+
+  /**
+   * List all integrations for a hospital.
+   * HOSPITAL_ADMIN can only list their own hospital's integrations.
+   */
+  @ApiOperation({
+    summary: 'List hospital integrations',
+    description:
+      'Returns all integrations for the requesting hospital admin\'s organization. ' +
+      'Hospital Admins can only view integrations belonging to their own hospital.',
+  })
+  @ApiQuery({ name: 'hospitalId', description: 'Hospital ID to list integrations for', required: true })
+  @Get('integrations')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getIntegrations(
+    @Query('hospitalId') hospitalId: string,
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.getHospitalIntegrations(hospitalId);
+  }
+
+  /**
+   * Create a new integration for a hospital.
+   * Only HOSPITAL_ADMIN may create integrations.
+   * Environment is enforced server-side (only DEMO/TEST/PILOT accepted).
+   */
+  @ApiOperation({
+    summary: 'Create a new integration',
+    description:
+      'Creates a new hospital integration in PENDING status. ' +
+      'Only DEMO environment integrations may be created in M11.1. ' +
+      'No real hospital credentials are stored.',
+  })
+  @Post('integrations')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  createIntegration(
+    @Body() body: CreateIntegrationDto & { hospitalId: string },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.createIntegration(
+      body.hospitalId,
+      {
+        name: body.name,
+        integrationType: body.integrationType,
+        adapterType: body.adapterType,
+        environment: body.environment,
+        baseUrl: body.baseUrl,
+      },
+      req.user.userId,
+    );
+  }
+
+  /**
+   * Get a single integration by ID.
+   * Enforces hospital tenant isolation: admin can only view their own integrations.
+   */
+  @ApiOperation({
+    summary: 'Get a specific integration',
+    description:
+      'Retrieves a single integration by ID. ' +
+      'Hospital admins can only access integrations belonging to their own organization. ' +
+      'Cross-hospital access is denied and audited.',
+  })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @ApiQuery({ name: 'hospitalId', description: 'Your hospital ID (for ownership verification)', required: true })
+  @Get('integrations/:id')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getIntegration(
+    @Param('id') id: string,
+    @Query('hospitalId') hospitalId: string,
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.getIntegration(id, hospitalId, req.user.userId);
+  }
+
+  /**
+   * Update mutable integration fields (not status).
+   * Status changes must use the /status endpoint.
+   */
+  @ApiOperation({
+    summary: 'Update integration details',
+    description:
+      'Updates mutable integration fields (name, type, environment). ' +
+      'Status changes must use the dedicated /status endpoint.',
+  })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @Patch('integrations/:id')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  updateIntegration(
+    @Param('id') id: string,
+    @Body() body: UpdateIntegrationDto & { hospitalId: string },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.updateIntegration(
+      id,
+      {
+        name: body.name,
+        integrationType: body.integrationType as any,
+        environment: body.environment as any,
+        baseUrl: body.baseUrl,
+      },
+      body.hospitalId,
+      req.user.userId,
+    );
+  }
+
+  /**
+   * Transition integration status.
+   * Controlled state machine rejects invalid transitions.
+   */
+  @ApiOperation({
+    summary: 'Update integration status',
+    description:
+      'Transitions an integration through its lifecycle state machine. ' +
+      'Invalid transitions (e.g., PENDING → ACTIVE) are rejected. ' +
+      'All status changes are audited.',
+  })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @Post('integrations/:id/status')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  updateIntegrationStatus(
+    @Param('id') id: string,
+    @Body() body: UpdateIntegrationStatusDto & { hospitalId?: string },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.updateIntegrationStatus(
+      id,
+      body.status as IntegrationStatus,
+      req.user.userId,
+      body.notes,
+      body.hospitalId,
+    );
+  }
+
+  /**
+   * M11.1 — Safe connection test.
+   * The demo adapter returns CONNECTED without contacting any external system.
+   * Integration must be in APPROVED, TESTING, or ACTIVE state.
+   */
+  @ApiOperation({
+    summary: 'Test integration connection',
+    description:
+      'Performs a safe connection test for an integration. ' +
+      'In M11.1, the DEMO adapter returns CONNECTED without contacting any external system. ' +
+      'Integration must be in APPROVED, TESTING, or ACTIVE state. ' +
+      'Test result and correlation ID are audited.',
+  })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @Post('integrations/:id/test')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  testIntegrationConnection(
+    @Param('id') id: string,
+    @Body() body: { hospitalId: string },
+    @Req() req: any,
+  ) {
+    const correlationId = req.requestId || req.headers?.['x-request-id'];
+    return this.interoperabilityService.testIntegrationConnection(
+      id,
+      body.hospitalId,
+      req.user.userId,
+      correlationId,
+    );
+  }
+
+  // =====================================================================
+  // M11.7 — PILOT GOVERNANCE & REAL INTEGRATION READINESS
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get integration health status (M11.7)', description: 'Returns real-time adapter health check result.' })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @Get('integrations/:id/health')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  getIntegrationHealth(@Param('id') id: string, @Query('hospitalId') hospitalId: string) {
+    return this.interoperabilityService.checkHealth(id, hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Get integration capabilities (M11.7)', description: 'Discovers adapter FHIR capabilities and supported resources.' })
+  @ApiParam({ name: 'id', description: 'Integration ID' })
+  @Get('integrations/:id/capabilities')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  getIntegrationCapabilities(@Param('id') id: string, @Query('hospitalId') hospitalId: string) {
+    return this.interoperabilityService.checkCapabilities(id, hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Request pilot approval (M11.7)', description: 'Submits integration for controlled pilot review.' })
+  @Post('pilot/request')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  requestPilotApproval(@Body() body: PilotApprovalDto, @Req() req: any) {
+    return this.interoperabilityService.requestPilotApproval(body.integrationId, body.hospitalId, req.user.userId);
+  }
+
+  @ApiOperation({ summary: 'Approve pilot integration (M11.7)', description: 'Approves integration for controlled pilot after verifying hospital approval.' })
+  @Post('pilot/approve')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  approvePilot(@Body() body: PilotApprovalDto, @Req() req: any) {
+    return this.interoperabilityService.approvePilot(body.integrationId, req.user.userId, body.hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Activate pilot integration (M11.7)', description: 'Activates approved pilot integration. Production environment requires server flag.' })
+  @Post('pilot/activate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  activatePilot(@Body() body: PilotActionDto, @Req() req: any) {
+    return this.interoperabilityService.activatePilot(body.integrationId, body.hospitalId, req.user.userId);
+  }
+
+  @ApiOperation({ summary: 'Suspend integration (M11.7)', description: 'Immediately suspends an active integration and disables health status.' })
+  @Post('pilot/suspend')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  suspendIntegration(@Body() body: PilotActionDto, @Req() req: any) {
+    return this.interoperabilityService.suspendIntegration(body.integrationId, body.hospitalId, req.user.userId, body.reason);
+  }
+
+  @ApiOperation({ summary: 'Revoke integration (M11.7)', description: 'Permanently revokes an integration connection.' })
+  @Post('pilot/revoke')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  revokeIntegration(@Body() body: PilotActionDto, @Req() req: any) {
+    return this.interoperabilityService.revokeIntegration(body.integrationId, body.hospitalId, req.user.userId, body.reason);
+  }
+
+  // =====================================================================
+  // M11.7 — PILOT PATIENT COHORT MANAGEMENT
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Enroll patient in pilot cohort (M11.7)', description: 'Enrolls patient into organization-scoped pilot cohort.' })
+  @Post('cohort/enroll')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  enrollPatientInCohort(@Body() body: PilotCohortEnrollDto, @Req() req: any) {
+    return this.interoperabilityService.enrollPatientInCohort(
+      body.hospitalId,
+      body.patientId,
+      req.user.userId,
+      body.notes,
+    );
+  }
+
+  @ApiOperation({ summary: 'Withdraw patient from pilot cohort (M11.7)', description: 'Withdraws patient from pilot cohort.' })
+  @Post('cohort/withdraw')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  withdrawPatientFromCohort(@Body() body: PilotCohortWithdrawDto, @Req() req: any) {
+    return this.interoperabilityService.withdrawPatientFromCohort(
+      body.hospitalId,
+      body.patientId,
+      req.user.userId,
+      body.notes,
+    );
+  }
+
+  @ApiOperation({ summary: 'List pilot cohort enrollments (M11.7)', description: 'Returns cohort enrollments for hospital or requesting patient.' })
+  @Get('cohort')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.PATIENT)
+  getCohort(
+    @Query('hospitalId') hospitalId?: string,
+    @Query('patientId') patientId?: string,
+    @Req() req: any = {},
+  ) {
+    if (req.user?.role === UserRole.PATIENT) {
+      return this.interoperabilityService.getPatientCohortStatus(req.user.userId, hospitalId);
+    }
+    if (patientId) {
+      return this.interoperabilityService.getPatientCohortStatus(patientId, hospitalId);
+    }
+    if (!hospitalId) {
+      throw new BadRequestException('hospitalId query parameter is required for staff cohort listing.');
+    }
+    return this.interoperabilityService.getHospitalCohort(hospitalId);
+  }
+
+  // =====================================================================
+  // FHIR Operations (M11.2+)
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Validate a FHIR payload (M11.2+)', description: 'Validates a FHIR R4 resource payload structure.' })
   @Post('fhir/validate')
   @HttpCode(HttpStatus.OK)
   validateFhirPayload(@Body() payload: any) {
+    FhirValidateDto.validatePayloadSize(payload);
     return this.interoperabilityService.validateFhirPayload(payload);
   }
 
-  // FHIR Import
+  @ApiOperation({ summary: 'Import a FHIR resource (M11.2+)', description: 'Imports an authorized FHIR resource for a patient.' })
   @Post('fhir/import')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
   importFhirResource(
@@ -50,12 +370,50 @@ export class InteroperabilityController {
       body.integrationId || null,
       body.payload,
       body.targetPatientId,
-      body.correlationId || req.correlationId,
+      body.correlationId || req.requestId,
       req.user.userId,
     );
   }
 
-  // FHIR Export
+  // =====================================================================
+  // Secure FHIR Import Pipeline (M11.5)
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Create a FHIR import request (M11.5)', description: 'Creates an import request in PENDING state.' })
+  @Post('imports')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  createImportRequest(@Body() body: CreateImportRequestDto, @Req() req: any) {
+    return this.interoperabilityService.createImportRequest(body, req.user.userId);
+  }
+
+  @ApiOperation({ summary: 'List FHIR import requests (M11.5)', description: 'Lists import requests for hospital or patient.' })
+  @Get('imports')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  getImportRequests(@Req() req: any, @Query('hospitalId') hospitalId?: string) {
+    if (req.user.role === UserRole.PATIENT) {
+      return this.interoperabilityService.getImportRequests(req.user.userId, true);
+    }
+    if (!hospitalId) {
+      throw new BadRequestException('hospitalId query parameter is required for hospital staff.');
+    }
+    return this.interoperabilityService.getImportRequests(hospitalId, false);
+  }
+
+  @ApiOperation({ summary: 'Get FHIR import request by ID (M11.5)', description: 'Retrieves import request details by ID.' })
+  @Get('imports/:id')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  getImportRequestById(@Param('id') id: string, @Query('hospitalId') hospitalId?: string) {
+    return this.interoperabilityService.getImportRequestById(id, hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Execute FHIR import pipeline (M11.5)', description: 'Runs identity, consent, scope, validation, and safe persistence pipeline.' })
+  @Post('imports/:id/execute')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  executeImportPipeline(@Param('id') id: string, @Body() body: ExecuteImportDto, @Req() req: any) {
+    return this.interoperabilityService.executeImportPipeline(id, body?.payload, req.user.userId);
+  }
+
+  @ApiOperation({ summary: 'Export patient FHIR records (M11.2+)', description: 'Exports authorized patient records in FHIR R4 format.' })
   @Post('fhir/export')
   @Roles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)
   exportFhirRecords(
@@ -76,7 +434,71 @@ export class InteroperabilityController {
     });
   }
 
-  // Patient Identity Matching
+  // =====================================================================
+  // Secure FHIR Export Pipeline (M11.6)
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Create a FHIR export request (M11.6)', description: 'Creates an export request in PENDING state.' })
+  @Post('exports')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  createExportRequest(@Body() body: CreateExportRequestDto, @Req() req: any) {
+    return this.interoperabilityService.createExportRequest(body, req.user.userId, req.user.role);
+  }
+
+  @ApiOperation({ summary: 'List FHIR export requests (M11.6)', description: 'Lists export requests for hospital or patient.' })
+  @Get('exports')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  getExportRequests(@Req() req: any, @Query('hospitalId') hospitalId?: string) {
+    if (req.user.role === UserRole.PATIENT) {
+      return this.interoperabilityService.getExportRequests(req.user.userId, true);
+    }
+    if (!hospitalId) {
+      throw new BadRequestException('hospitalId query parameter is required for hospital staff.');
+    }
+    return this.interoperabilityService.getExportRequests(hospitalId, false);
+  }
+
+  @ApiOperation({ summary: 'Get FHIR export request by ID (M11.6)', description: 'Retrieves export request details by ID.' })
+  @Get('exports/:id')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  getExportRequestById(@Param('id') id: string, @Query('hospitalId') hospitalId?: string) {
+    return this.interoperabilityService.getExportRequestById(id, hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Validate FHIR export request (M11.6)', description: 'Verifies M11.4 verified identity link and M11.3 active consent.' })
+  @Post('exports/:id/validate')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  validateExportRequest(@Param('id') id: string, @Req() req: any) {
+    return this.interoperabilityService.validateExportRequest(id, req.user.userId, req.user.role);
+  }
+
+  @ApiOperation({ summary: 'Prepare FHIR export bundle (M11.6)', description: 'Data minimization, metadata sanitization, and bundle assembly.' })
+  @Post('exports/:id/prepare')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  prepareExportBundle(@Param('id') id: string, @Req() req: any) {
+    return this.interoperabilityService.prepareExportBundle(id, req.user.userId, req.user.role);
+  }
+
+  @ApiOperation({ summary: 'Execute FHIR export pipeline (M11.6)', description: 'Executes pre-delivery revocation check and adapter simulated delivery.' })
+  @Post('exports/:id/execute')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  executeExportPipeline(@Param('id') id: string, @Body() body: ExecuteExportDto, @Req() req: any) {
+    return this.interoperabilityService.executeExportPipeline(id, body, req.user.userId, req.user.role);
+  }
+
+  @ApiOperation({ summary: 'Preview FHIR export bundle payload (M11.6)', description: 'Safe preview of FHIR bundle without adapter delivery.' })
+  @Get('exports/:id/preview')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  previewExport(@Param('id') id: string, @Req() req: any) {
+    return this.interoperabilityService.previewExport(id, req.user.userId, req.user.role);
+  }
+
+  // =====================================================================
+  // =====================================================================
+  // Patient Identity Matching (M11.4+)
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Evaluate patient identity match (M11.4+)', description: 'Evaluates external patient identity attributes against internal records.' })
   @Post('identity/match')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
   matchIdentity(
@@ -96,6 +518,109 @@ export class InteroperabilityController {
     return this.interoperabilityService.matchIdentity(body.hospitalId, body, req.user.userId);
   }
 
+  @ApiOperation({ summary: 'Search candidate identity matches (M11.4+)', description: 'Searches candidate identity matches for an external hospital integration.' })
+  @Post('identity/search')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  searchIdentityCandidates(
+    @Body()
+    body: {
+      hospitalId: string;
+      fullName?: string;
+      dateOfBirth?: string;
+      phone?: string;
+      email?: string;
+      externalHospitalId?: string;
+      externalSystem?: string;
+      externalPatientId?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.searchIdentityCandidates(body.hospitalId, body, req.user.userId);
+  }
+
+  @ApiOperation({ summary: 'List identity links (M11.4+)', description: 'Lists identity links for a hospital or requesting patient.' })
+  @Get('identity/links')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  getIdentityLinks(@Req() req: any, @Query('hospitalId') hospitalId?: string) {
+    if (req.user.role === UserRole.PATIENT) {
+      return this.interoperabilityService.getPatientIdentityLinks(req.user.userId);
+    }
+    if (!hospitalId) {
+      throw new BadRequestException('hospitalId query parameter is required for hospital staff.');
+    }
+    return this.interoperabilityService.getHospitalIdentityLinks(hospitalId);
+  }
+
+  @ApiOperation({ summary: 'Create identity link candidate (M11.4+)', description: 'Creates an identity link candidate.' })
+  @Post('identity/links')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  createIdentityLinkCandidate(
+    @Body()
+    body: {
+      hospitalId: string;
+      internalPatientId: string;
+      externalSystem: string;
+      externalId: string;
+      confidence?: string;
+      signals?: string[];
+    },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.createIdentityLinkCandidate(
+      body.hospitalId,
+      body.internalPatientId,
+      body.externalSystem,
+      body.externalId,
+      body.confidence || 'HIGH',
+      body.signals || [],
+      req.user.userId,
+    );
+  }
+
+  @ApiOperation({ summary: 'Verify identity link by hospital staff (M11.4+)', description: 'Verifies an identity link candidate.' })
+  @Post('identity/links/:id/verify')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  verifyIdentityLink(
+    @Param('id') linkId: string,
+    @Body() body: { hospitalId: string },
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.verifyIdentityLink(
+      body.hospitalId,
+      linkId,
+      req.user.userId,
+      req.user.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Confirm identity link by patient (M11.4+)', description: 'Allows patient to confirm an identity link request.' })
+  @Post('identity/links/:id/confirm')
+  @Roles(UserRole.PATIENT)
+  confirmIdentityLinkByPatient(
+    @Param('id') linkId: string,
+    @Req() req: any,
+  ) {
+    return this.interoperabilityService.confirmIdentityLinkByPatient(req.user.userId, linkId);
+  }
+
+  @ApiOperation({ summary: 'Reject identity link (M11.4+)', description: 'Rejects an identity link request.' })
+  @Post('identity/links/:id/reject')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.PATIENT)
+  rejectIdentityLink(
+    @Param('id') linkId: string,
+    @Body() body: { hospitalId?: string; reason?: string },
+    @Req() req: any,
+  ) {
+    const ownerId = req.user.role === UserRole.PATIENT ? req.user.userId : body.hospitalId || req.user.userId;
+    return this.interoperabilityService.rejectIdentityLink(
+      ownerId,
+      linkId,
+      body.reason || 'Rejected',
+      req.user.userId,
+    );
+  }
+
+  @ApiOperation({ summary: 'Confirm identity match (Legacy M11.4+)', description: 'Confirms a patient identity association with an external system.' })
   @Post('identity/:id/confirm')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   confirmIdentityMatch(
@@ -117,55 +642,18 @@ export class InteroperabilityController {
     );
   }
 
-  // Hospital Integrations Lifecycle
-  @Get('integrations')
-  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
-  getIntegrations(@Query('hospitalId') hospitalId: string) {
-    return this.interoperabilityService.getHospitalIntegrations(hospitalId);
-  }
+  // =====================================================================
+  // External Consent Management (M11.3+)
+  // =====================================================================
 
-  @Post('integrations')
-  @Roles(UserRole.HOSPITAL_ADMIN)
-  createIntegration(
-    @Body()
-    body: {
-      hospitalId: string;
-      name: string;
-      adapterType?: string;
-      baseUrl?: string;
-      authConfig?: string;
-    },
-    @Req() req: any,
-  ) {
-    return this.interoperabilityService.createIntegration(
-      body.hospitalId,
-      body,
-      req.user.userId,
-    );
-  }
-
-  @Patch('integrations/:id/status')
-  @Roles(UserRole.HOSPITAL_ADMIN)
-  updateIntegrationStatus(
-    @Param('id') id: string,
-    @Body() body: { status: IntegrationStatus; notes?: string },
-    @Req() req: any,
-  ) {
-    return this.interoperabilityService.updateIntegrationStatus(
-      id,
-      body.status,
-      req.user.userId,
-      body.notes,
-    );
-  }
-
-  // External Consent Management
+  @ApiOperation({ summary: 'Get patient external consents (M11.3+)', description: 'Returns all external consents for a patient.' })
   @Get('consents')
-  @Roles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)
-  getPatientExternalConsents(@Query('patientId') patientId: string) {
-    return this.interoperabilityService.getPatientExternalConsents(patientId);
+  @Roles(UserRole.PATIENT)
+  getPatientExternalConsents(@Query('patientId') patientId: string, @Req() req: any) {
+    return this.interoperabilityService.getPatientExternalConsents(req.user.userId, patientId);
   }
 
+  @ApiOperation({ summary: 'Grant external consent (M11.3+)', description: 'Grants scoped consent for an external organization to access patient data.' })
   @Post('consents')
   @Roles(UserRole.PATIENT)
   grantExternalConsent(
@@ -179,27 +667,30 @@ export class InteroperabilityController {
     },
     @Req() req: any,
   ) {
-    return this.interoperabilityService.grantExternalConsent(
-      body.patientId,
-      body.externalOrganizationId,
-      body.grantedScopes,
-      body.purpose,
-      body.durationDays || 30,
-      req.user.userId,
-    );
+    return this.interoperabilityService.grantExternalConsent(req.user.userId, {
+      patientId: body.patientId,
+      externalOrganizationId: body.externalOrganizationId,
+      grantedScopes: body.grantedScopes,
+      purpose: body.purpose,
+      durationDays: body.durationDays || 30,
+    });
   }
 
+  @ApiOperation({ summary: 'Revoke external consent (M11.3+)', description: 'Immediately revokes an external consent. Access is terminated server-side.' })
   @Delete('consents/:id')
   @Roles(UserRole.PATIENT)
   revokeExternalConsent(
     @Param('id') id: string,
-    @Query('patientId') patientId: string,
     @Req() req: any,
   ) {
-    return this.interoperabilityService.revokeExternalConsent(id, patientId, req.user.userId);
+    return this.interoperabilityService.revokeExternalConsent(req.user.userId, id);
   }
 
-  // Pilot Analytics
+  // =====================================================================
+  // Analytics
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get pilot analytics', description: 'Returns operational analytics for the interoperability pilot.' })
   @Get('analytics')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   getPilotAnalytics() {

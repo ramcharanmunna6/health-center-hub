@@ -1,63 +1,89 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Optional } from '@nestjs/common';
 import { AnyFhirResource, FhirResourceType } from './fhir-r4.types';
+import { FhirResourceTypeRegistry, SUPPORTED_RESOURCE_TYPES } from './fhir-resource-type.registry';
+import { FhirVersionService } from './fhir-version.service';
 
-export const SUPPORTED_FHIR_RESOURCES: FhirResourceType[] = [
-  'Patient',
-  'Practitioner',
-  'Organization',
-  'Encounter',
-  'Observation',
-  'DiagnosticReport',
-  'MedicationRequest',
-  'DocumentReference',
-  'Appointment',
-  'Consent',
-];
+export interface FhirFieldError {
+  path: string;
+  message: string;
+}
 
 export interface FhirValidationResult {
+  code: string;
   isValid: boolean;
-  errors: string[];
-  warnings: string[];
   resourceType?: string;
   resourceId?: string;
+  errors: FhirFieldError[];
+  warnings: string[];
 }
 
 @Injectable()
 export class FhirValidatorService {
+  private readonly registry: FhirResourceTypeRegistry;
+  private readonly versionService: FhirVersionService;
+
+  constructor(
+    @Optional() registry?: FhirResourceTypeRegistry,
+    @Optional() versionService?: FhirVersionService,
+  ) {
+    this.registry = registry || new FhirResourceTypeRegistry();
+    this.versionService = versionService || new FhirVersionService();
+  }
+
   /**
-   * Validate a FHIR resource payload safely
+   * Validate a FHIR resource payload safely and return structured validation errors.
    */
   validateResource(payload: any): FhirValidationResult {
-    const errors: string[] = [];
+    const errors: FhirFieldError[] = [];
     const warnings: string[] = [];
 
-    if (!payload || typeof payload !== 'object') {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       return {
+        code: 'FHIR_VALIDATION_FAILED',
         isValid: false,
-        errors: ['Invalid payload: must be a non-null JSON object.'],
+        errors: [{ path: '$', message: 'Invalid payload: must be a non-null JSON object.' }],
         warnings: [],
       };
     }
 
     if (!payload.resourceType || typeof payload.resourceType !== 'string') {
-      errors.push('Missing or invalid "resourceType" field.');
-      return { isValid: false, errors, warnings };
+      errors.push({ path: 'resourceType', message: 'Missing or invalid "resourceType" field.' });
+      return {
+        code: 'FHIR_VALIDATION_FAILED',
+        isValid: false,
+        errors,
+        warnings,
+      };
     }
 
-    const resourceType = payload.resourceType as FhirResourceType;
-    if (!SUPPORTED_FHIR_RESOURCES.includes(resourceType)) {
-      errors.push(
-        `Unsupported FHIR resource type "${payload.resourceType}". Supported types: ${SUPPORTED_FHIR_RESOURCES.join(', ')}`,
-      );
-      return { isValid: false, errors, warnings, resourceType: payload.resourceType };
+    const resourceTypeStr = String(payload.resourceType).trim();
+    if (!this.registry.isSupported(resourceTypeStr)) {
+      errors.push({
+        path: 'resourceType',
+        message: `Unsupported FHIR resource type "${resourceTypeStr}". Supported types: ${SUPPORTED_RESOURCE_TYPES.join(', ')}`,
+      });
+      return {
+        code: 'UNSUPPORTED_RESOURCE_TYPE',
+        isValid: false,
+        resourceType: resourceTypeStr,
+        errors,
+        warnings,
+      };
     }
 
-    // Generic structural validation
-    if (payload.id && typeof payload.id !== 'string') {
-      errors.push('Optional field "id" must be a string if present.');
+    const resourceType = resourceTypeStr as FhirResourceType;
+
+    // Check optional id
+    if (payload.id !== undefined && (typeof payload.id !== 'string' || payload.id.trim() === '')) {
+      errors.push({ path: 'id', message: 'Optional field "id" must be a non-empty string if provided.' });
     }
 
-    // Specific resource checks
+    // Check meta.versionId if provided
+    if (payload.meta?.versionId && !this.versionService.isSupportedVersion(payload.meta.versionId)) {
+      warnings.push(`Resource specifies version "${payload.meta.versionId}", expected "R4".`);
+    }
+
+    // Specific resource rules
     switch (resourceType) {
       case 'Patient':
         this.validatePatient(payload, errors, warnings);
@@ -91,24 +117,29 @@ export class FhirValidatorService {
         break;
     }
 
+    const isValid = errors.length === 0;
+
     return {
-      isValid: errors.length === 0,
-      errors,
-      warnings,
+      code: isValid ? 'FHIR_VALIDATION_SUCCESS' : 'FHIR_VALIDATION_FAILED',
+      isValid,
       resourceType,
       resourceId: payload.id,
+      errors,
+      warnings,
     };
   }
 
   /**
-   * Enforce validation or throw BadRequestException
+   * Enforce validation or throw structured BadRequestException
    */
   assertValidResource(payload: any): AnyFhirResource {
     const result = this.validateResource(payload);
     if (!result.isValid) {
+      const errorSummaries = result.errors.map((e) => `${e.path}: ${e.message}`).join('; ');
       throw new BadRequestException({
         code: 'FHIR_VALIDATION_FAILED',
-        message: `FHIR resource validation failed: ${result.errors.join('; ')}`,
+        message: `FHIR resource validation failed: ${errorSummaries}`,
+        resourceType: result.resourceType,
         errors: result.errors,
         warnings: result.warnings,
       });
@@ -116,75 +147,106 @@ export class FhirValidatorService {
     return payload as AnyFhirResource;
   }
 
-  private validatePatient(payload: any, errors: string[], warnings: string[]) {
-    if (payload.name && !Array.isArray(payload.name)) {
-      errors.push('Patient "name" must be an array.');
+  private validateReferenceField(refObj: any, path: string, errors: FhirFieldError[]) {
+    if (!refObj || typeof refObj !== 'object') {
+      errors.push({ path, message: `Field "${path}" requires a valid reference object.` });
+      return;
     }
-    if (payload.gender && !['male', 'female', 'other', 'unknown'].includes(payload.gender)) {
+    if (!refObj.reference || typeof refObj.reference !== 'string') {
+      errors.push({ path: `${path}.reference`, message: `Field "${path}.reference" must contain a valid string reference.` });
+    }
+  }
+
+  private validatePatient(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    if (payload.name !== undefined && !Array.isArray(payload.name)) {
+      errors.push({ path: 'name', message: 'Patient "name" must be an array.' });
+    }
+    if (payload.telecom !== undefined && !Array.isArray(payload.telecom)) {
+      errors.push({ path: 'telecom', message: 'Patient "telecom" must be an array.' });
+    }
+    if (payload.gender !== undefined && !['male', 'female', 'other', 'unknown'].includes(payload.gender)) {
       warnings.push(`Non-standard gender value "${payload.gender}".`);
     }
   }
 
-  private validatePractitioner(payload: any, errors: string[], warnings: string[]) {
-    if (payload.name && !Array.isArray(payload.name)) {
-      errors.push('Practitioner "name" must be an array.');
+  private validatePractitioner(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    if (payload.name !== undefined && !Array.isArray(payload.name)) {
+      errors.push({ path: 'name', message: 'Practitioner "name" must be an array.' });
+    }
+    if (payload.telecom !== undefined && !Array.isArray(payload.telecom)) {
+      errors.push({ path: 'telecom', message: 'Practitioner "telecom" must be an array.' });
     }
   }
 
-  private validateOrganization(payload: any, errors: string[], warnings: string[]) {
-    if (payload.name && typeof payload.name !== 'string') {
-      errors.push('Organization "name" must be a string.');
+  private validateOrganization(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    if (payload.name !== undefined && typeof payload.name !== 'string') {
+      errors.push({ path: 'name', message: 'Organization "name" must be a string.' });
     }
   }
 
-  private validateEncounter(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.subject || typeof payload.subject !== 'object') {
-      errors.push('Encounter requires a valid "subject" reference object.');
+  private validateEncounter(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.subject, 'subject', errors);
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'Encounter requires a "status" field.' });
     }
   }
 
-  private validateObservation(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.subject || typeof payload.subject !== 'object') {
-      errors.push('Observation requires a valid "subject" reference object.');
+  private validateObservation(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.subject, 'subject', errors);
+    if (!payload.code || typeof payload.code !== 'object') {
+      errors.push({ path: 'code', message: 'Observation requires a valid "code" object.' });
     }
-    if (!payload.code) {
-      errors.push('Observation requires a "code" field.');
-    }
-  }
-
-  private validateDiagnosticReport(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.subject || typeof payload.subject !== 'object') {
-      errors.push('DiagnosticReport requires a valid "subject" reference object.');
-    }
-    if (!payload.code) {
-      errors.push('DiagnosticReport requires a "code" field.');
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'Observation requires a "status" field.' });
     }
   }
 
-  private validateMedicationRequest(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.subject || typeof payload.subject !== 'object') {
-      errors.push('MedicationRequest requires a valid "subject" reference object.');
+  private validateDiagnosticReport(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.subject, 'subject', errors);
+    if (!payload.code || typeof payload.code !== 'object') {
+      errors.push({ path: 'code', message: 'DiagnosticReport requires a valid "code" object.' });
+    }
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'DiagnosticReport requires a "status" field.' });
     }
   }
 
-  private validateDocumentReference(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.subject || typeof payload.subject !== 'object') {
-      errors.push('DocumentReference requires a valid "subject" reference object.');
+  private validateMedicationRequest(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.subject, 'subject', errors);
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'MedicationRequest requires a "status" field.' });
     }
+    if (payload.intent === undefined) {
+      errors.push({ path: 'intent', message: 'MedicationRequest requires an "intent" field.' });
+    }
+  }
+
+  private validateDocumentReference(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.subject, 'subject', errors);
     if (!Array.isArray(payload.content) || payload.content.length === 0) {
-      errors.push('DocumentReference requires a non-empty "content" array.');
+      errors.push({ path: 'content', message: 'DocumentReference requires a non-empty "content" array.' });
+    }
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'DocumentReference requires a "status" field.' });
     }
   }
 
-  private validateAppointment(payload: any, errors: string[], warnings: string[]) {
+  private validateAppointment(payload: any, errors: FhirFieldError[], warnings: string[]) {
     if (!Array.isArray(payload.participant) || payload.participant.length === 0) {
-      errors.push('Appointment requires a non-empty "participant" array.');
+      errors.push({ path: 'participant', message: 'Appointment requires a non-empty "participant" array.' });
+    }
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'Appointment requires a "status" field.' });
     }
   }
 
-  private validateConsent(payload: any, errors: string[], warnings: string[]) {
-    if (!payload.patient || typeof payload.patient !== 'object') {
-      errors.push('Consent requires a valid "patient" reference object.');
+  private validateConsent(payload: any, errors: FhirFieldError[], warnings: string[]) {
+    this.validateReferenceField(payload.patient, 'patient', errors);
+    if (payload.status === undefined) {
+      errors.push({ path: 'status', message: 'Consent requires a "status" field.' });
+    }
+    if (!payload.scope || typeof payload.scope !== 'object') {
+      errors.push({ path: 'scope', message: 'Consent requires a "scope" object.' });
     }
   }
 }

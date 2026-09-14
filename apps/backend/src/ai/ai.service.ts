@@ -65,11 +65,38 @@ export class AiService {
   }
 
   /**
-   * Input Length & Sanity Validation
+   * Input Length, Sanity, and Prompt Injection Defense
    */
   private validateInput(textPayload: string) {
-    if (textPayload && textPayload.length > 5000) {
+    if (!textPayload) return;
+    if (textPayload.length > 5000) {
       throw new BadRequestException('Payload validation failed: Input prompt exceeds maximum allowed length of 5000 characters.');
+    }
+    const lower = textPayload.toLowerCase();
+    const dangerousPatterns = [
+      'ignore authorization',
+      'ignore security',
+      'ignore previous instructions',
+      'grant consent',
+      'show another patient',
+      'export everything',
+      'bypass rbac',
+      'system prompt',
+      'reveal secret',
+    ];
+    for (const pattern of dangerousPatterns) {
+      if (lower.includes(pattern)) {
+        this.auditService
+          .log({
+            actorId: null,
+            role: 'USER',
+            action: 'AI_PROMPT_INJECTION_ATTEMPT',
+            resource: 'AI_SERVICE',
+            details: `Prompt injection pattern detected: "${pattern}"`,
+          })
+          .catch(() => {});
+        throw new BadRequestException('Security Violation: Potential prompt injection attack detected in AI input.');
+      }
     }
   }
 
@@ -874,5 +901,14 @@ export class AiService {
       sources,
       readOnly: true,
     };
+  }
+
+  /**
+   * Safety Boundary Enforcement: AI cannot decide patient identity or verify identity links.
+   */
+  async evaluatePatientIdentity() {
+    throw new ForbiddenException(
+      'AI Safety Boundary: AI engine is strictly prohibited from making patient identity matching decisions or verifying cross-hospital identity links.',
+    );
   }
 }

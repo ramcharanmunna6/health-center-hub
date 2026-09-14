@@ -1,51 +1,54 @@
-# Health Center Hub — Controlled Pilot Runbook (Milestone 10)
+# Health Center Hub — Hospital Pilot Runbook (M11.7 / M11.8)
 
-## 1. Executive Overview
+## 1. Environment Classification
 
-This runbook establishes operational procedures for executing a **controlled real-hospital pilot review** of **Health Center Hub**. 
+Health Center Hub strictly enforces four distinct environment tiers:
 
----
-
-## 2. Pre-Pilot Verification Procedures
-
-Before initiating pilot onboarding with participating hospital organizations:
-
-1. **Environment Configuration Check**:
-   - Confirm `NODE_ENV=staging` or `NODE_ENV=pilot`.
-   - Verify `PILOT_MODE=true`.
-   - Ensure `JWT_SECRET` is set to a high-entropy secret (>=64 characters).
-   - Ensure `OPENAI_API_KEY` is configured or `AI_MODE=demo` is intentionally selected.
-2. **Database Migration & Health Check**:
-   - Execute `npx prisma db push --accept-data-loss=false` against pilot PostgreSQL database.
-   - Run `npx ts-node prisma/seed.ts` if synthetic demo data is required.
-   - Ping health endpoints: `GET /api/v1/health` and `GET /api/v1/health/ready`.
-3. **HTTPS & Domain SSL Verification**:
-   - Confirm TLS 1.3 encryption is active on all frontend and API endpoints.
-   - Verify CORS origin header explicitly matches authorized frontend pilot domain.
-4. **Security & Backup Baseline**:
-   - Execute automated security test suite (`npm test`).
-   - Create a baseline PostgreSQL database dump (`pg_dump`).
+1. **DEMO**: Mock local adapters, zero network calls, synthetic patient records.
+2. **SANDBOX**: Isolated test bed for verifying site-specific HIS/EMR integrations with test synthetic data.
+3. **PILOT**: Controlled deployment with real hospital partner using explicit cohort enrollments, strict consent, and full audit logging.
+4. **PRODUCTION**: Full multi-hospital live environment (**Disabled by Default**).
 
 ---
 
-## 3. Active Pilot Operations
+## 2. Environment Activation Guardrail
 
-During active pilot review:
+Production integration activation is guarded by a mandatory server configuration flag:
 
-1. **Structured Log Monitoring**:
-   - Monitor application logs for `X-Request-Id` correlation.
-   - Track `FAILED_LOGIN`, `AI_ACCESS_DENIED`, and `EMERGENCY_ACCESS_OVERRIDE` audit actions.
-2. **Health Monitoring**:
-   - Monitor uptime and readiness endpoints (`/api/v1/health/ready`) every 60 seconds.
-3. **Feedback Collection**:
-   - Collect structured clinician and patient usability feedback.
+```env
+PRODUCTION_INTEGRATIONS_ENABLED=true
+```
+
+Unless this environment variable is explicitly set to `true`, any attempt to activate a `PRODUCTION` integration tier is automatically rejected with `ForbiddenException`.
 
 ---
 
-## 4. Post-Pilot Decommissioning & Cleanup
+## 3. Pre-Flight Pilot Checklist
 
-Following pilot review completion:
+Before initiating any hospital pilot:
 
-1. **Audit Archive**: Export PostgreSQL `audit_logs` table for compliance archiving.
-2. **Database Snapshot**: Take final database dump prior to environment teardown.
-3. **Access Invalidation**: Revoke pilot JWT tokens and disable active hospital admin accounts.
+1. [ ] Hospital verification status is `APPROVED` in database.
+2. [ ] Integration registered in `SANDBOX` status first.
+3. [ ] `AdapterRegistryService.testConnection()` executed cleanly.
+4. [ ] Site-specific pilot cohort created via `PilotCohortService.enrollPatientInCohort()`.
+5. [ ] Active external data-sharing consent granted by each pilot patient.
+6. [ ] Verified identity links established for all pilot patients (`verificationStatus === 'VERIFIED'`).
+7. [ ] Security threat model and risk assessment signed off by Hospital Security Lead.
+
+---
+
+## 4. Emergency Pilot Rollback & Shutdown
+
+To immediately halt pilot operations:
+
+```bash
+# 1. Suspend integration
+npm run CLI -- suspend-integration --id=<INTEGRATION_ID>
+
+# 2. Withdraw pilot cohort
+npm run CLI -- withdraw-cohort --hospitalId=<HOSPITAL_ID>
+
+# 3. Verify zero in-flight jobs
+```
+
+All data mapped during pilot remains protected by canonical PostgreSQL isolation and immutable audit logs.

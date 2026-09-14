@@ -1,23 +1,55 @@
-# Health Center Hub — Data Inventory & Privacy Map (Milestone 10)
+# Health Center Hub — Privacy & Data Flow Map (M11.8)
 
-## 1. Data Classification Matrix
+## 1. Overview
 
-| Data Category | Examples | Sensitivity | Storage Location | Access Control |
-| :--- | :--- | :--- | :--- | :--- |
-| **Identity Data** | Email, Password Hash, Role | HIGH | PostgreSQL (`users`) | Self / System Auth |
-| **Patient Profile** | Name, DOB, Blood Group, Phone | HIGH | PostgreSQL (`patients`) | Patient, Doctor with Consent, Caregiver |
-| **Clinical Records** | Consultations, Diagnoses, Labs | CRITICAL | PostgreSQL (`medical_records`) | Consent Scope Isolated |
-| **Prescriptions** | Medications, Dosage, Schedule | CRITICAL | PostgreSQL (`prescriptions`) | Consent Scope Isolated |
-| **Documents** | Health Locker PDFs/Images | CRITICAL | Private Storage (`./uploads/private`) | Consent & Ownership Authorization |
-| **Consent & Access** | Granted Scopes, Expiration | HIGH | PostgreSQL (`consents`, `access_requests`) | Patient Control |
-| **Audit Trail** | Action, Actor, Timestamp, Resource | CRITICAL | PostgreSQL (`audit_logs`) | Append-Only System / Admin Audit |
-| **Operational Data** | Department Queues, Bed Count | MEDIUM | PostgreSQL (`queue_entries`, `resources`) | Hospital Personnel |
-| **AI Interactions** | Operation, Disclaimer, Language | MEDIUM | PostgreSQL (`ai_interactions`) | Self / Doctor |
+This document maps the flow of Personally Identifiable Information (PII) and Protected Health Information (PHI) across the Health Center Hub Interoperability Module (M11).
 
 ---
 
-## 2. Retention & Data Lifecycle Policy
+## 2. Privacy & Minimization Principles
 
-1. **User Account vs Healthcare Records**: Deleting a user account deactivates login credentials, but underlying clinical records and audit logs are retained in accordance with medical record retention regulations.
-2. **Audit Log Retention**: Audit logs are immutable, append-only records retained for compliance verification.
-3. **Health Locker Temporary Downloads**: Temporary file buffers are garbage-collected immediately upon stream delivery.
+1. **Canonical Patient Profile Isolation**: Raw external FHIR `Patient` payloads NEVER overwrite internal patient demographics (`fullName`, `dob`, `phone`).
+2. **Resource-Level Consent Scope**: FHIR resources are exported/imported ONLY if explicit consent granted for that scope category (`PROFILE`, `MEDICAL_RECORDS`, `LAB_REPORTS`, `PRESCRIPTIONS`, `DOCUMENTS`).
+3. **Disk Path Sanitization**: Internal file keys (e.g., `/var/secret/private_key.pdf`) are sanitized into opaque references (`fhir://export/document/{id}/attachment`).
+4. **AI Processing Boundary**: AI operations are strictly read-only and scoped to authorized patient records.
+
+---
+
+## 3. Data Flow Diagram
+
+```text
+[EXTERNAL HOSPITAL]
+       |
+       v (TLS 1.3 / NetworkSafety Check)
+[INTEGRATION LIFECYCLE SERVICE]
+       |
+       v (SSRF & Size Validation)
+[FHIR VALIDATOR SERVICE]
+       |
+       v (M11.4 Verified Identity Link Check)
+[IDENTITY MATCHER SERVICE]
+       |
+       v (M11.3 Active Consent Check)
+[CONSENT SERVICE]
+       |
+       v (Pre-Persistence Race Condition Guard)
+[FHIR IMPORT / EXPORT SERVICE]
+       |
+       +---> [AUDIT SERVICE (Immutable Log)]
+       |
+       v (Prisma Transaction)
+[CANONICAL POSTGRESQL DB]
+```
+
+---
+
+## 4. Resource Scope Mapping
+
+| FHIR Resource Type | Consent Scope Required | Internal Entity Mapped |
+|---|---|---|
+| `Patient` | `PROFILE` | Recorded as Metadata Provenance |
+| `Observation` | `LAB_REPORTS` / `MEDICAL_RECORDS` | `MedicalRecord` (LAB_RESULT / CLINICAL_NOTE) |
+| `DiagnosticReport` | `LAB_REPORTS` | `MedicalRecord` (LAB_RESULT) |
+| `MedicationRequest` | `PRESCRIPTIONS` | `Prescription` + `Medication` |
+| `DocumentReference` | `DOCUMENTS` | `Document` (Sanitized attachment URL) |
+| `Appointment` | `APPOINTMENTS` | `Appointment` |

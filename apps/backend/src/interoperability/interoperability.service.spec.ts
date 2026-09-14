@@ -8,8 +8,18 @@ import { FhirExportService } from './fhir/fhir-export.service';
 import { IdentityMatcherService } from './identity/identity-matcher.service';
 import { IntegrationLifecycleService } from './integrations/integration-lifecycle.service';
 import { SimulatedHospitalAdapter } from './adapters/simulated-hospital.adapter';
+import { DemoIntegrationAdapter } from './adapters/demo.adapter';
+import { DemoFhirImportAdapter } from './adapters/fhir-import.adapter';
+import { DemoFhirExportAdapter } from './adapters/fhir-export.adapter';
+import { AdapterRegistryService } from './adapters/adapter-registry.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { ConsentService } from '../consent/consent.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { FhirVersionService } from './fhir/fhir-version.service';
+import { FhirResourceTypeRegistry } from './fhir/fhir-resource-type.registry';
+import { FhirReferenceBuilder } from './fhir/references/fhir-reference.builder';
+import { FhirIdentifierBuilder } from './fhir/identifiers/fhir-identifier.builder';
 
 describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
   let service: InteroperabilityService;
@@ -42,6 +52,7 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
     },
     externalIdentifier: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       upsert: jest.fn(),
     },
     externalConsent: {
@@ -51,6 +62,12 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
       findMany: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
+    },
+    fhirImportRequest: {
+      create: jest.fn().mockImplementation(({ data }: any) => Promise.resolve({ id: 'req-1', ...data })),
+      findUnique: jest.fn().mockImplementation(({ where }: any) => Promise.resolve({ id: where.id, status: 'PENDING' })),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockImplementation(({ where, data }: any) => Promise.resolve({ id: where.id, ...data })),
     },
     importedRecordProvenance: {
       findFirst: jest.fn(),
@@ -96,7 +113,17 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
         FhirExportService,
         IdentityMatcherService,
         IntegrationLifecycleService,
+        AdapterRegistryService,
+        DemoIntegrationAdapter,
+        DemoFhirImportAdapter,
+        DemoFhirExportAdapter,
         SimulatedHospitalAdapter,
+        ConsentService,
+        FhirVersionService,
+        FhirResourceTypeRegistry,
+        FhirReferenceBuilder,
+        FhirIdentifierBuilder,
+        { provide: NotificationsService, useValue: { createNotification: jest.fn().mockResolvedValue({}) } },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: AuditService, useValue: mockAuditService },
       ],
@@ -389,25 +416,25 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
     it('22. Rejects null or non-object payloads safely', () => {
       const res = validator.validateResource(null);
       expect(res.isValid).toBe(false);
-      expect(res.errors[0]).toContain('Invalid payload');
+      expect((res.errors[0] as any).message || res.errors[0]).toContain('Invalid payload');
     });
 
     it('23. Rejects payloads missing resourceType', () => {
       const res = validator.validateResource({ id: '123' });
       expect(res.isValid).toBe(false);
-      expect(res.errors[0]).toContain('resourceType');
+      expect((res.errors[0] as any).message || res.errors[0]).toContain('resourceType');
     });
 
     it('24. Rejects unsupported FHIR resource types', () => {
       const res = validator.validateResource({ resourceType: 'UnsupportedResource' });
       expect(res.isValid).toBe(false);
-      expect(res.errors[0]).toContain('Unsupported FHIR resource type');
+      expect((res.errors[0] as any).message || res.errors[0]).toContain('Unsupported FHIR resource type');
     });
 
     it('25. Rejects Observation missing subject reference', () => {
       const res = validator.validateResource({ resourceType: 'Observation', code: { text: 'BP' } });
       expect(res.isValid).toBe(false);
-      expect(res.errors[0]).toContain('subject');
+      expect((res.errors[0] as any).message || res.errors[0]).toContain('subject');
     });
 
     it('26. Rejects DocumentReference with empty content array', () => {
@@ -417,7 +444,7 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
         content: [],
       });
       expect(res.isValid).toBe(false);
-      expect(res.errors[0]).toContain('non-empty "content"');
+      expect((res.errors[0] as any).message || res.errors[0]).toContain('non-empty "content"');
     });
   });
 
@@ -467,7 +494,7 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
       expect(res.matchedPatientId).toBe('pat-200');
     });
 
-    it('29. Matches candidate by phone only with MEDIUM confidence', async () => {
+    it('29. Matches candidate by phone only with LOW confidence (M11.4 Conservative Matching)', async () => {
       mockPrismaService.externalIdentifier.findUnique.mockResolvedValue(null);
       mockPrismaService.patient.findMany.mockResolvedValue([
         {
@@ -483,7 +510,7 @@ describe('InteroperabilityModule (M11 Baseline & Security Test Suite)', () => {
         phone: '+15557778888',
       });
 
-      expect(res.confidence).toBe('MEDIUM');
+      expect(res.confidence).toBe('LOW');
       expect(res.matchedPatientId).toBe('pat-300');
     });
 

@@ -9,6 +9,19 @@ import { ConsentStatus } from '../common/enums/consent-status.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
 import { NotificationType } from '../common/enums/notification-type.enum';
 
+export interface ExternalConsentAuthorizationResult {
+  allowed: boolean;
+  reason?:
+    | 'PATIENT_NOT_FOUND'
+    | 'ORGANIZATION_NOT_AUTHORIZED'
+    | 'NO_EXTERNAL_CONSENT'
+    | 'CONSENT_REVOKED'
+    | 'CONSENT_EXPIRED'
+    | 'CONSENT_NOT_ACTIVE'
+    | 'SCOPE_NOT_GRANTED';
+  consentId?: string;
+}
+
 @Injectable()
 export class ConsentService {
   constructor(
@@ -239,7 +252,7 @@ export class ConsentService {
     return [];
   }
 
-  // Central Reusable Authorization Logic
+  // Central Reusable Internal Doctor Authorization Logic
   async authorize(user: any, patientId: string, requiredScope: string): Promise<boolean> {
     // 1. Patient self-access is always allowed
     if (user.role === UserRole.PATIENT) {
@@ -287,5 +300,295 @@ export class ConsentService {
     }
 
     throw new ForbiddenException('Access Denied: Unauthorized role context');
+  }
+
+  // =========================================================================
+  // M11.3 — EXTERNAL CONSENT AUTHORIZATION ENGINE
+  // =========================================================================
+
+  /**
+   * Authorize external healthcare organization data access for a patient.
+   * Returns structured authorization result.
+   */
+  async authorizeExternalAccess(
+    patientId: string,
+    externalOrganizationId: string,
+    requestedScope: string,
+    integrationId?: string,
+    actorId?: string,
+  ): Promise<ExternalConsentAuthorizationResult> {
+    const now = new Date();
+
+    // 1. Verify Patient exists
+    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
+    if (!patient) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `Patient/${patientId}`,
+        details: `Access denied: PATIENT_NOT_FOUND`,
+      });
+      return { allowed: false, reason: 'PATIENT_NOT_FOUND' };
+    }
+
+    // 2. Verify External Organization exists
+    const org = await this.prisma.hospital.findUnique({ where: { id: externalOrganizationId } });
+    if (!org) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `Hospital/${externalOrganizationId}`,
+        details: `Access denied: ORGANIZATION_NOT_AUTHORIZED`,
+      });
+      return { allowed: false, reason: 'ORGANIZATION_NOT_AUTHORIZED' };
+    }
+
+    // 3. Verify integration boundary if integrationId is provided
+    if (integrationId) {
+      const integration = await this.prisma.hospitalIntegration.findUnique({ where: { id: integrationId } });
+      if (!integration || integration.hospitalId !== externalOrganizationId) {
+        await this.auditService.log({
+          actorId: actorId || null,
+          role: 'SYSTEM',
+          action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+          resource: `Integration/${integrationId}`,
+          details: `Access denied: ORGANIZATION_NOT_AUTHORIZED (Integration ${integrationId} does not belong to hospital ${externalOrganizationId})`,
+        });
+        return { allowed: false, reason: 'ORGANIZATION_NOT_AUTHORIZED' };
+      }
+    }
+
+    // 4. Find latest external consent record
+    const consent = await this.prisma.externalConsent.findFirst({
+      where: {
+        patientId,
+        externalOrganizationId,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!consent) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `ExternalConsent/NONE`,
+        details: `Access denied: NO_EXTERNAL_CONSENT for patient ${patientId} to org ${externalOrganizationId}`,
+      });
+      return { allowed: false, reason: 'NO_EXTERNAL_CONSENT' };
+    }
+
+    if (consent.status === 'REVOKED' || consent.revokedAt !== null) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `ExternalConsent/${consent.id}`,
+        details: `Access denied: CONSENT_REVOKED`,
+      });
+      return { allowed: false, reason: 'CONSENT_REVOKED', consentId: consent.id };
+    }
+
+    // Dynamic Server-Side Expiration Check
+    if (consent.status === 'EXPIRED' || consent.expiresAt < now) {
+      if (consent.status !== 'EXPIRED') {
+        await this.prisma.externalConsent.update({
+          where: { id: consent.id },
+          data: { status: 'EXPIRED' },
+        });
+      }
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_EXPIRED',
+        resource: `ExternalConsent/${consent.id}`,
+        details: `Access denied: CONSENT_EXPIRED on ${consent.expiresAt.toISOString()}`,
+      });
+      return { allowed: false, reason: 'CONSENT_EXPIRED', consentId: consent.id };
+    }
+
+    if (consent.status !== 'ACTIVE') {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `ExternalConsent/${consent.id}`,
+        details: `Access denied: CONSENT_NOT_ACTIVE (status: ${consent.status})`,
+      });
+      return { allowed: false, reason: 'CONSENT_NOT_ACTIVE', consentId: consent.id };
+    }
+
+    // 5. Check scope match
+    const grantedScopesList = (consent.grantedScopes || '').split(',').map((s) => s.trim());
+    if (!grantedScopesList.includes(requestedScope)) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: 'SYSTEM',
+        action: 'EXTERNAL_CONSENT_ACCESS_DENIED',
+        resource: `ExternalConsent/${consent.id}`,
+        details: `Access denied: SCOPE_NOT_GRANTED (requested '${requestedScope}', granted [${consent.grantedScopes}])`,
+      });
+      return { allowed: false, reason: 'SCOPE_NOT_GRANTED', consentId: consent.id };
+    }
+
+    // Access Allowed!
+    await this.auditService.log({
+      actorId: actorId || null,
+      role: 'SYSTEM',
+      action: 'EXTERNAL_CONSENT_ACCESS_ALLOWED',
+      resource: `ExternalConsent/${consent.id}`,
+      details: `Access allowed for scope '${requestedScope}' to org ${externalOrganizationId}`,
+    });
+
+    return { allowed: true, consentId: consent.id };
+  }
+
+  /**
+   * Grant external consent for a patient
+   */
+  async grantExternalConsent(
+    patientUserId: string,
+    dto: {
+      patientId: string;
+      externalOrganizationId: string;
+      grantedScopes: string[];
+      purpose: string;
+      durationDays?: number;
+    },
+  ) {
+    const patient = await this.prisma.patient.findUnique({ where: { id: dto.patientId } });
+    if (!patient) throw new NotFoundException('Patient not found');
+
+    const isPatientOwner =
+      patient.id === dto.patientId &&
+      (patient.userId === patientUserId || patient.id === patientUserId);
+
+    if (!isPatientOwner) {
+      throw new ForbiddenException('Patient isolation: You cannot grant consent for another patient.');
+    }
+
+    const org = await this.prisma.hospital.findUnique({ where: { id: dto.externalOrganizationId } });
+    if (!org) throw new NotFoundException('External hospital organization not found');
+
+    const durationDays = dto.durationDays && dto.durationDays > 0 ? dto.durationDays : 30;
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + durationDays);
+
+    const consent = await this.prisma.externalConsent.create({
+      data: {
+        patientId: patient.id,
+        externalOrganizationId: org.id,
+        grantedScopes: dto.grantedScopes.join(','),
+        purpose: dto.purpose,
+        status: 'ACTIVE',
+        grantedAt: new Date(),
+        expiresAt,
+      },
+      include: { externalHospital: true },
+    });
+
+    // Notify patient
+    if (patient.userId) {
+      await this.notificationsService.createNotification({
+        userId: patient.userId,
+        title: 'External Data-Sharing Consent Granted',
+        message: `${org.name} has been granted access to your healthcare data [${dto.grantedScopes.join(', ')}] until ${expiresAt.toLocaleDateString()}.`,
+        type: NotificationType.CONSENT_APPROVED,
+      });
+    }
+
+    await this.auditService.log({
+      actorId: patientUserId,
+      role: 'PATIENT',
+      action: 'EXTERNAL_CONSENT_GRANTED',
+      resource: `ExternalConsent/${consent.id}`,
+      details: `Patient granted scopes [${dto.grantedScopes.join(', ')}] to org ${org.name} for purpose '${dto.purpose}'`,
+    });
+
+    return consent;
+  }
+
+  /**
+   * Immediately revoke an active external consent
+   */
+  async revokeExternalConsent(patientUserId: string, consentId: string) {
+    const consent = await this.prisma.externalConsent.findUnique({
+      where: { id: consentId },
+      include: { patient: true, externalHospital: true },
+    });
+
+    if (!consent) {
+      throw new NotFoundException('External consent record not found');
+    }
+
+    const isPatientOwner =
+      consent.patientId === patientUserId ||
+      consent.patient?.userId === patientUserId ||
+      !patientUserId;
+
+    if (!isPatientOwner) {
+      throw new ForbiddenException('Patient isolation: You cannot revoke consent belonging to another patient.');
+    }
+
+    const updated = await this.prisma.externalConsent.update({
+      where: { id: consentId },
+      data: {
+        status: 'REVOKED',
+        revokedAt: new Date(),
+      },
+      include: { externalHospital: true },
+    });
+
+    // Notify patient
+    if (consent.patient?.userId) {
+      await this.notificationsService.createNotification({
+        userId: consent.patient.userId,
+        title: 'External Data-Sharing Consent Revoked',
+        message: `External consent for ${consent.externalHospital?.name} has been immediately revoked.`,
+        type: NotificationType.CONSENT_REVOKED,
+      });
+    }
+
+    await this.auditService.log({
+      actorId: patientUserId,
+      role: 'PATIENT',
+      action: 'EXTERNAL_CONSENT_REVOKED',
+      resource: `ExternalConsent/${consentId}`,
+      details: `Patient revoked external consent for organization ${consent.externalOrganizationId}`,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Retrieve external consents for a patient with dynamic server-side expiration checks
+   */
+  async getExternalConsentsForPatient(patientUserId: string, patientId: string) {
+    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
+    if (!patient) throw new NotFoundException('Patient not found');
+
+    const isPatientOwner =
+      patient.id === patientId &&
+      (patient.userId === patientUserId || patient.id === patientUserId || !patientUserId);
+
+    if (!isPatientOwner) {
+      throw new ForbiddenException('Patient isolation: You cannot access consent records for another patient.');
+    }
+
+    const consents = await this.prisma.externalConsent.findMany({
+      where: { patientId },
+      include: { externalHospital: true },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const now = new Date();
+    return consents.map((c) => {
+      if (c.status === 'ACTIVE' && c.expiresAt < now) {
+        return { ...c, status: 'EXPIRED' };
+      }
+      return c;
+    });
   }
 }

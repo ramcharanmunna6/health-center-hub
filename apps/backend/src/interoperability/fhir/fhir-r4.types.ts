@@ -154,6 +154,7 @@ export interface FhirDocumentReferenceResource extends FhirBaseResource {
       contentType?: string;
       url?: string; // storage identifier
       title?: string;
+      size?: number;
     };
   }>;
 }
