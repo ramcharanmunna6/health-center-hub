@@ -55,10 +55,56 @@
 
 ---
 
-## 4. Recommended Operator Reading Sequence
+## 4. Milestone M19 Controlled Pilot Execution Documents
 
-1. Start with **[m18-pilot-status.md](file:///d:/hospital/docs/m18-pilot-status.md)** and **[m17-first-patient-gate.md](file:///d:/hospital/docs/m17-first-patient-gate.md)** to verify gate status (`PILOT ACTIVATION BLOCKED`).
-2. Review **[m18-approval-evidence-standard.md](file:///d:/hospital/docs/m18-approval-evidence-standard.md)** for evidence criteria across all 5 stakeholder gates.
-3. Review **[m18-first-patient-activation-runbook.md](file:///d:/hospital/docs/m18-first-patient-activation-runbook.md)** for controlled activation procedures once sign-offs are obtained.
-4. Execute sign-offs and maintain immutable audit log evidence in **[m18-approval-gate-test-report.md](file:///d:/hospital/docs/m18-approval-gate-test-report.md)**.
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **30** | [m19-controlled-pilot-execution-plan.md](file:///d:/hospital/docs/m19-controlled-pilot-execution-plan.md) | 16-point gate evaluation and controlled execution plan. | Steering Committee |
+| **31** | [m19-first-patient-runbook.md](file:///d:/hospital/docs/m19-first-patient-runbook.md) | Step-by-step operational runbook for first patient execution. | Clinical Lead / Admin |
+| **32** | [m19-patient-enrollment-procedure.md](file:///d:/hospital/docs/m19-patient-enrollment-procedure.md) | Cohort enrollment criteria and consent verification SOP. | Health Info Manager |
+| **33** | [m19-integration-activation-runbook.md](file:///d:/hospital/docs/m19-integration-activation-runbook.md) | Operational procedure for re-evaluating gates prior to activation. | Integration Lead |
+| **34** | [m19-monitoring-runbook.md](file:///d:/hospital/docs/m19-monitoring-runbook.md) | Telemetry monitoring and aggregate metric collection guide. | Telemetry Lead |
+| **35** | [m19-incident-response.md](file:///d:/hospital/docs/m19-incident-response.md) | P1-P3 operational incident SOPs and kill-switch execution. | Incident Response Team |
+| **36** | [m19-pilot-stop-rollback.md](file:///d:/hospital/docs/m19-pilot-stop-rollback.md) | Zero-data-loss pilot deactivation and rollback protocol. | System Operator / DBA |
+| **37** | [m19-pilot-status.md](file:///d:/hospital/docs/m19-pilot-status.md) | Executive operational status report (`PILOT ACTIVATION BLOCKED`). | Executive Sponsor |
+
+---
+
+## 5. Milestone M20 Controlled Pilot Operations & Measurement Documents
+
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **38** | [m20-pilot-operations-plan.md](file:///d:/hospital/docs/m20-pilot-operations-plan.md) | Operational measurement framework and operating window plan. | Steering Committee |
+| **39** | [m20-pilot-metrics-definition.md](file:///d:/hospital/docs/m20-pilot-metrics-definition.md) | PHI-sanitized operational telemetry metrics definition. | Telemetry Lead |
+| **40** | [m20-security-metrics.md](file:///d:/hospital/docs/m20-security-metrics.md) | RBAC, tenant isolation, SSRF, and security event metrics. | Security Lead / CISO |
+| **41** | [m20-data-quality-report.md](file:///d:/hospital/docs/m20-data-quality-report.md) | Identity matching, consent scope, and FHIR validation quality report. | Health Info Manager |
+| **42** | [m20-incident-summary.md](file:///d:/hospital/docs/m20-incident-summary.md) | Incident severity breakdown, MTTA/MTTR, and root cause analysis. | Incident Response Team |
+| **43** | [m20-pilot-feedback-plan.md](file:///d:/hospital/docs/m20-pilot-feedback-plan.md) | Structured 11-category feedback mechanism and privacy rules. | Operations Lead |
+| **44** | [m20-governance-recheck.md](file:///d:/hospital/docs/m20-governance-recheck.md) | Periodic 5-gate re-evaluation and automatic pause rules. | Quality & Governance Lead |
+| **45** | [m20-pilot-evaluation-report.md](file:///d:/hospital/docs/m20-pilot-evaluation-report.md) | 13-category formal pilot evaluation report and recommendation. | Platform Executive |
+| **46** | [m20-continuation-expansion-closure-plan.md](file:///d:/hospital/docs/m20-continuation-expansion-closure-plan.md) | Expansion safety protocol and zero-data-loss closure protocol. | Steering Committee / DBA |
+
+---
+
+## 6. Milestone M21 Pilot Decision & Controlled Expansion Documents
+
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **47** | [m21-pilot-decision-plan.md](file:///d:/hospital/docs/m21-pilot-decision-plan.md) | Executive summary, core governance principles, decision state machine, and operational actions. | Steering Committee / Executive |
+| **48** | [m21-decision-evidence-standard.md](file:///d:/hospital/docs/m21-decision-evidence-standard.md) | Quantitative & qualitative criteria across 12 mandatory evaluation categories. | Quality & Governance Lead |
+| **49** | [m21-pilot-decision-runbook.md](file:///d:/hospital/docs/m21-pilot-decision-runbook.md) | Step-by-step instructions for submitting human decisions (CONTINUE, PAUSE, EXPAND, ROLLBACK, CLOSE). | Hospital Admin / Operator |
+| **50** | [m21-controlled-expansion-plan.md](file:///d:/hospital/docs/m21-controlled-expansion-plan.md) | Sequential 5-stage expansion plan (LEVEL_0 through LEVEL_4) and safety gate checklist. | Integration Lead / Platform Lead |
+| **51** | [m21-hospital-expansion-gates.md](file:///d:/hospital/docs/m21-hospital-expansion-gates.md) | Multi-hospital isolation rules and 9 mandatory gates for additional hospital onboarding (LEVEL_3). | Legal / DPO / CISO |
+| **52** | [m21-cohort-expansion-gates.md](file:///d:/hospital/docs/m21-cohort-expansion-gates.md) | Patient cohort expansion guidelines, eligibility criteria, and dynamic consent independence. | Health Information Manager |
+| **53** | [m21-pilot-decision-status.md](file:///d:/hospital/docs/m21-pilot-decision-status.md) | Current live status report (`EVALUATION_PENDING` / `PAUSE_RECOMMENDED`). | Platform Executive |
+| **54** | [m21-pilot-decision-test-report.md](file:///d:/hospital/docs/m21-pilot-decision-test-report.md) | 50+ M21 security and operational test suite breakdown and verification results. | QA Lead / Auditor |
+
+---
+
+## 7. Recommended Operator Reading Sequence
+
+1. Start with **[m21-pilot-decision-plan.md](file:///d:/hospital/docs/m21-pilot-decision-plan.md)** and **[m21-pilot-decision-runbook.md](file:///d:/hospital/docs/m21-pilot-decision-runbook.md)** to inspect human decision procedures.
+2. Review **[m21-decision-evidence-standard.md](file:///d:/hospital/docs/m21-decision-evidence-standard.md)** to verify 12-category evaluation evidence.
+3. Review **[m21-controlled-expansion-plan.md](file:///d:/hospital/docs/m21-controlled-expansion-plan.md)** and **[m21-hospital-expansion-gates.md](file:///d:/hospital/docs/m21-hospital-expansion-gates.md)** for sequential level escalation and multi-hospital safety gates.
+
 

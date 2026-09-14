@@ -40,9 +40,12 @@ import { CreateExportRequestDto, ExecuteExportDto } from './fhir/dto/create-expo
 import { RecordApprovalDto, ActivateFirstPatientDto, DeactivatePilotDto } from './dto/m17-pilot-activation.dto';
 import { FirstPatientGateService } from './integrations/first-patient-gate.service';
 import { ControlledPilotActivationService } from './integrations/controlled-pilot-activation.service';
+import { PilotEvaluationService } from './integrations/pilot-evaluation.service';
+import { PilotFeedbackService, FeedbackCategory } from './integrations/pilot-feedback.service';
+import { PilotDecisionService, DecisionSubmitDto, ExpansionLevelRequestDto } from './integrations/pilot-decision.service';
 
 /**
- * M11 / M16 / M17 Interoperability Controller
+ * M11 / M16 / M17 / M20 / M21 Interoperability Controller
  *
  * Provides authenticated REST API for interoperability operations.
  * All endpoints require JWT authentication and role-based access control.
@@ -57,6 +60,9 @@ export class InteroperabilityController {
     private readonly interoperabilityService: InteroperabilityService,
     private readonly gateService: FirstPatientGateService,
     private readonly activationService: ControlledPilotActivationService,
+    private readonly evaluationService: PilotEvaluationService,
+    private readonly feedbackService: PilotFeedbackService,
+    private readonly decisionService: PilotDecisionService,
   ) {}
 
   // =====================================================================
@@ -781,5 +787,123 @@ export class InteroperabilityController {
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   getPilotStatus(@Query('hospitalId') hospitalId: string) {
     return this.activationService.getPilotStatus(hospitalId || 'default-hospital-1');
+  }
+
+  @ApiOperation({ summary: 'Execute First-Patient Operational Workflow (M19)', description: 'Executes 16-point gate evaluation & safe first-patient operational workflow sequence.' })
+  @Post('pilot/first-patient/execute')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
+  executeFirstPatientWorkflow(
+    @Body() body: { hospitalId: string; patientId: string; notes?: string },
+    @Req() req: any,
+  ) {
+    return this.activationService.executeFirstPatientWorkflow(
+      body.hospitalId,
+      body.patientId,
+      req.user?.userId || 'staff-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      body.notes,
+    );
+  }
+
+  // =====================================================================
+  // M20 — CONTROLLED PILOT EVALUATION & OPERATIONS
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get formal M20 pilot evaluation report & decision recommendation', description: 'Generates formal M20 evaluation report across 13 categories.' })
+  @Get('pilot/evaluation')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getEvaluationReport(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.evaluationService.generateEvaluationReport(hospitalId || 'default-hospital-1', req.user?.userId);
+  }
+
+  @ApiOperation({ summary: 'Submit pilot operational feedback (M20)', description: 'Submits non-sensitive operational feedback with PHI protection.' })
+  @Post('pilot/feedback')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.PATIENT)
+  submitPilotFeedback(
+    @Body() body: { hospitalId: string; category: FeedbackCategory; rating: number; comments: string },
+    @Req() req: any,
+  ) {
+    return this.feedbackService.submitFeedback(
+      {
+        hospitalId: body.hospitalId,
+        category: body.category,
+        rating: body.rating,
+        comments: body.comments,
+        role: req.user?.role || 'USER',
+      },
+      req.user?.userId || 'user-1',
+    );
+  }
+
+  @ApiOperation({ summary: 'Get hospital pilot feedback entries (M20)', description: 'Returns non-sensitive feedback summary.' })
+  @Get('pilot/feedback')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getPilotFeedback(@Query('hospitalId') hospitalId: string) {
+    return this.feedbackService.getHospitalFeedback(hospitalId || 'default-hospital-1');
+  }
+
+  @ApiOperation({ summary: 'Request pilot expansion (M20)', description: 'Requests formal expansion requiring human steering committee review.' })
+  @Post('pilot/expand')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  requestExpansion(@Body() body: { hospitalId: string; integrationId: string; rationale: string }, @Req() req: any) {
+    return this.evaluationService.requestExpansion(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      body.rationale,
+    );
+  }
+
+  @ApiOperation({ summary: 'Execute controlled pilot closure (M20)', description: 'Executes controlled closure without deleting patient data or audit logs.' })
+  @Post('pilot/close')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  closePilot(@Body() body: { hospitalId: string; integrationId: string; reason: string }, @Req() req: any) {
+    return this.evaluationService.closePilot(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      body.reason,
+    );
+  }
+
+  // =====================================================================
+  // M21 — PILOT DECISION & CONTROLLED EXPANSION
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Get pilot decision status & M20 evaluation evidence (M21)', description: 'Retrieves evaluation recommendation vs final human decision.' })
+  @Get('pilot/decision')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getPilotDecision(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.decisionService.getPilotDecisionStatus(
+      hospitalId || 'default-hospital-1',
+      req.user?.hospitalId,
+      req.user?.role,
+    );
+  }
+
+  @ApiOperation({ summary: 'Submit formal human pilot decision (M21)', description: 'Records explicit human decision (CONTINUE_APPROVED, PAUSE_APPROVED, EXPANSION_APPROVED, ROLLBACK_APPROVED, CLOSURE_APPROVED).' })
+  @Post('pilot/decision/approve')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  submitDecision(@Body() dto: DecisionSubmitDto, @Req() req: any) {
+    return this.decisionService.submitHumanDecision(
+      dto,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      req.user?.hospitalId,
+    );
+  }
+
+  @ApiOperation({ summary: 'Promote pilot expansion level (M21)', description: 'Promotes pilot expansion level (LEVEL_0 through LEVEL_4) under verified safety gates.' })
+  @Post('pilot/expansion/level')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  promoteExpansionLevel(@Body() dto: ExpansionLevelRequestDto, @Req() req: any) {
+    return this.decisionService.promoteExpansionLevel(
+      dto,
+      req.user?.userId || 'admin-user',
+      req.user?.role || UserRole.HOSPITAL_ADMIN,
+      req.user?.hospitalId,
+    );
   }
 }

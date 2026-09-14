@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PilotGovernanceDashboard } from './PilotGovernanceDashboard';
+import { PilotOperationsDashboard } from './PilotOperationsDashboard';
+import { PilotDecisionDashboard } from './PilotDecisionDashboard';
 
 interface HospitalIntegration {
   id: string;
@@ -142,9 +144,11 @@ export const HospitalInteroperabilityCenter: React.FC<{ hospitalId: string }> = 
         <div className="text-center py-12 text-slate-400">Loading hospital interoperability portal...</div>
       ) : (
         <div className="space-y-8">
-          {/* M18 Controlled Pilot Governance & First-Patient Gate View */}
-          <div className="mb-6">
+          {/* M18 / M20 / M21 Controlled Pilot Governance, Operations & Decision Dashboards */}
+          <div className="mb-6 space-y-6">
             <PilotGovernanceDashboard hospitalId={hospitalId} />
+            <PilotOperationsDashboard hospitalId={hospitalId} />
+            <PilotDecisionDashboard hospitalId={hospitalId} />
           </div>
 
           {/* Operational Metrics Cards */}

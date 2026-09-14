@@ -147,7 +147,7 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
   if (loading) {
     return (
       <div className="p-6 text-center text-slate-500 text-xs">
-        Loading M18 Pilot Governance & First-Patient Gate status...
+        Loading M19 Pilot Governance & Controlled Execution Gate status...
       </div>
     );
   }
@@ -161,9 +161,13 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
         <div>
           <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <ShieldAlert className="w-4 h-4 text-amber-600" />
-            <span>M18 Controlled Pilot Governance Dashboard</span>
+            <span>M19 Controlled Pilot Execution Dashboard</span>
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 mt-1">First-Patient Governance Gate</h2>
+          <h2 className="text-xl font-extrabold text-slate-900 mt-1">First-Patient Execution & Governance Gate</h2>
+          <div className="flex items-center space-x-2 mt-1 text-xs text-slate-600">
+            <span className="font-semibold">Lifecycle State:</span>
+            <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded font-mono font-bold">AWAITING_APPROVALS</span>
+          </div>
         </div>
 
         {/* Big Status Badge */}
@@ -188,9 +192,9 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
           <div className="flex items-start space-x-3">
             <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
             <div className="text-xs text-amber-900 space-y-1">
-              <p className="font-bold">Live Controlled Pilot Activation Remains Blocked</p>
+              <p className="font-bold">Live Controlled Pilot Activation & First-Patient Execution Blocked</p>
               <p>
-                All 5 required stakeholder approvals (Executive, Legal, DPO, Clinical, DBA Recovery) must be formally recorded as <span className="font-semibold">APPROVED</span> prior to activation.
+                All 5 required stakeholder approvals (Executive, Legal, DPO, Clinical, DBA Recovery) and 11 technical readiness gates must be 100% verified prior to controlled pilot activation.
               </p>
             </div>
           </div>
@@ -233,7 +237,7 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
       </div>
 
       {/* Safety Summary Footer */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
           <p className="text-slate-500 font-medium">Real External Connectivity</p>
           <p className="font-bold text-slate-800 mt-0.5">DISABLED_BY_DEFAULT</p>
@@ -245,6 +249,10 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
           <p className="text-slate-500 font-medium">Identity Anti-Merge Rule</p>
           <p className="font-bold text-emerald-700 mt-0.5">ENFORCED (No Auto-Merge)</p>
+        </div>
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
+          <p className="text-slate-500 font-medium">First-Patient Operational Workflow</p>
+          <p className="font-bold text-amber-700 mt-0.5">GATE-PROTECTED (16-Point)</p>
         </div>
       </div>
     </div>
