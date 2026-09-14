@@ -19,10 +19,12 @@ import { FhirCapabilityService } from './fhir/fhir-capability.service';
 import { PilotMetricsService } from './integrations/pilot-metrics.service';
 import { PilotFeedbackService } from './integrations/pilot-feedback.service';
 import { PilotExecutionReadinessService } from './integrations/pilot-execution-readiness.service';
+import { FirstPatientGateService } from './integrations/first-patient-gate.service';
+import { ControlledPilotActivationService } from './integrations/controlled-pilot-activation.service';
 import { SsrfValidatorService } from '../alerting/security/ssrf-validator.service';
 
 /**
- * M11 / M12 / M16 Interoperability & Pilot Execution Readiness Module
+ * M11 / M12 / M16 / M17 Interoperability & Pilot Execution Readiness Module
  */
 @Module({
   imports: [PrismaModule, AuditModule, FhirModule],
@@ -37,6 +39,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     PilotMetricsService,
     PilotFeedbackService,
     PilotExecutionReadinessService,
+    FirstPatientGateService,
+    ControlledPilotActivationService,
     SsrfValidatorService,
     AdapterRegistryService,
     NetworkSafetyService,
@@ -55,6 +59,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     PilotMetricsService,
     PilotFeedbackService,
     PilotExecutionReadinessService,
+    FirstPatientGateService,
+    ControlledPilotActivationService,
     AdapterRegistryService,
     NetworkSafetyService,
     DemoIntegrationAdapter,

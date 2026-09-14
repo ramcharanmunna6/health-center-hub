@@ -37,22 +37,15 @@ import { PilotCohortEnrollDto, PilotCohortWithdrawDto } from './dto/pilot-cohort
 import { FhirValidateDto } from './fhir/dto/fhir-validate.dto';
 import { CreateImportRequestDto, ExecuteImportDto } from './fhir/dto/create-import-request.dto';
 import { CreateExportRequestDto, ExecuteExportDto } from './fhir/dto/create-export-request.dto';
+import { RecordApprovalDto, ActivateFirstPatientDto, DeactivatePilotDto } from './dto/m17-pilot-activation.dto';
+import { FirstPatientGateService } from './integrations/first-patient-gate.service';
+import { ControlledPilotActivationService } from './integrations/controlled-pilot-activation.service';
 
 /**
- * M11 Interoperability Controller
+ * M11 / M16 / M17 Interoperability Controller
  *
  * Provides authenticated REST API for interoperability operations.
  * All endpoints require JWT authentication and role-based access control.
- *
- * Security model:
- * - Hospital Admin: may manage integrations belonging to their own hospital only
- * - Hospital Staff: read-only access to integrations (for operational visibility)
- * - Doctor: access to consents and identity (for clinical coordination)
- * - Patient: access to external consents only (their own)
- *
- * Tenant Isolation:
- * - Hospital A admins CANNOT access Hospital B integrations
- * - Hospital ownership is verified server-side, not by frontend filtering
  */
 @ApiTags('Interoperability')
 @ApiBearerAuth()
@@ -60,7 +53,11 @@ import { CreateExportRequestDto, ExecuteExportDto } from './fhir/dto/create-expo
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 export class InteroperabilityController {
-  constructor(private readonly interoperabilityService: InteroperabilityService) {}
+  constructor(
+    private readonly interoperabilityService: InteroperabilityService,
+    private readonly gateService: FirstPatientGateService,
+    private readonly activationService: ControlledPilotActivationService,
+  ) {}
 
   // =====================================================================
   // M11.1 — INTEGRATION MANAGEMENT
@@ -695,5 +692,62 @@ export class InteroperabilityController {
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   getPilotAnalytics() {
     return this.interoperabilityService.getPilotAnalytics();
+  }
+
+  // =====================================================================
+  // M17 — CONTROLLED PILOT ACTIVATION & FIRST-PATIENT GATE
+  // =====================================================================
+
+  @ApiOperation({ summary: 'Evaluate First-Patient Gate (M17)', description: 'Authoritative server-side gate evaluation of human approvals and technical safeguards.' })
+  @Get('pilot/first-patient-gate')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  evaluateFirstPatientGate(@Query('hospitalId') hospitalId: string, @Req() req: any) {
+    return this.gateService.evaluateFirstPatientGate(hospitalId || 'default-hospital-1', req.user?.userId);
+  }
+
+  @ApiOperation({ summary: 'Record external approval gate status (M17)', description: 'Records executive, legal, DPO, clinical, or DBA approval in register.' })
+  @Post('pilot/approvals')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  recordApprovalGate(@Body() body: RecordApprovalDto, @Req() req: any) {
+    return this.gateService.recordApproval(body.hospitalId, body, req.user?.userId);
+  }
+
+  @ApiOperation({ summary: 'Get approval register for hospital (M17)', description: 'Returns approval register records.' })
+  @Get('pilot/approvals')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getApprovalRegister(@Query('hospitalId') hospitalId: string) {
+    return this.gateService.getInitialApprovalRegister(hospitalId || 'default-hospital-1');
+  }
+
+  @ApiOperation({ summary: 'Formally request controlled pilot activation (M17)', description: 'Re-evaluates every gate and activates pilot if 100% verified.' })
+  @Post('pilot/activate-first-patient')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  activateFirstPatient(@Body() body: ActivateFirstPatientDto, @Req() req: any) {
+    return this.activationService.requestActivation(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || 'HOSPITAL_ADMIN',
+    );
+  }
+
+  @ApiOperation({ summary: 'Deactivate / Rollback controlled pilot (M17)', description: 'Safely deactivates pilot without deleting clinical or consent data.' })
+  @Post('pilot/deactivate')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  deactivatePilot(@Body() body: DeactivatePilotDto, @Req() req: any) {
+    return this.activationService.deactivatePilot(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || 'HOSPITAL_ADMIN',
+      body.reason,
+    );
+  }
+
+  @ApiOperation({ summary: 'Get M17 Controlled Pilot Status', description: 'Returns overall pilot activation status and gate readiness breakdown.' })
+  @Get('pilot/status')
+  @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
+  getPilotStatus(@Query('hospitalId') hospitalId: string) {
+    return this.activationService.getPilotStatus(hospitalId || 'default-hospital-1');
   }
 }

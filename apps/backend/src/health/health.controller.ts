@@ -74,8 +74,9 @@ export class HealthController {
       metricsSummary,
       configuration: configSummary,
       governance: {
-        baselineTag: 'm14-complete',
-        firstPatientGateStatus: 'NOT_VERIFIED', // Human sign-off required prior to real patient enrollment
+        baselineTag: 'm16-pilot-preparation-complete',
+        firstPatientGateStatus: 'NOT_VERIFIED', // Human sign-offs required prior to real patient activation
+        overallPilotStatus: 'PILOT ACTIVATION BLOCKED',
         complianceCertification: 'NONE_CLAIMED',
         realPatientData: 'NONE',
         externalConnectivity: 'DISABLED_BY_DEFAULT',
