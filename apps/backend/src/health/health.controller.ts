@@ -1,12 +1,16 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException, Header, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
+import { MetricsService } from '../common/observability/metrics.service';
+import { ErrorReporterService } from '../common/observability/error-reporter.service';
 
 @Controller('v1/health')
 export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly envSafety: EnvironmentSafetyService,
+    private readonly metricsService: MetricsService,
+    private readonly errorReporter: ErrorReporterService,
   ) {}
 
   @Get()
@@ -23,6 +27,7 @@ export class HealthController {
   async getReadiness() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
+      this.metricsService.recordDatabaseQuery(true);
       return {
         status: 'ready',
         database: 'connected',
@@ -30,6 +35,8 @@ export class HealthController {
         version: '1.0.0-pilot',
       };
     } catch (err: any) {
+      this.metricsService.recordDatabaseQuery(false);
+      this.errorReporter.captureException(err, { service: 'HealthController', action: 'getReadiness' });
       throw new ServiceUnavailableException({
         status: 'not_ready',
         database: 'disconnected',
@@ -46,9 +53,13 @@ export class HealthController {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       dbStatus = 'connected';
-    } catch {
+      this.metricsService.recordDatabaseQuery(true);
+    } catch (err) {
       dbStatus = 'disconnected';
+      this.metricsService.recordDatabaseQuery(false);
     }
+
+    const metricsSummary = this.metricsService.getMetricsSummary();
 
     return {
       status: dbStatus === 'connected' ? 'healthy' : 'degraded',
@@ -60,7 +71,19 @@ export class HealthController {
         provider: 'postgresql',
         canonical: true,
       },
+      metricsSummary,
       configuration: configSummary,
     };
+  }
+
+  @Get('metrics')
+  getOperationalMetrics() {
+    return this.metricsService.getMetricsSummary();
+  }
+
+  @Get('prometheus')
+  @Header('Content-Type', 'text/plain; version=0.0.4')
+  getPrometheusMetrics() {
+    return this.metricsService.getPrometheusMetrics();
   }
 }

@@ -1,5 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
+import { MetricsService } from '../common/observability/metrics.service';
+import { ErrorReporterService } from '../common/observability/error-reporter.service';
 import { HealthController } from '../health/health.controller';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceUnavailableException } from '@nestjs/common';
@@ -27,6 +29,8 @@ describe('M13.1 — Infrastructure & Reliability Foundation Comprehensive Test S
       controllers: [HealthController],
       providers: [
         EnvironmentSafetyService,
+        MetricsService,
+        ErrorReporterService,
         { provide: PrismaService, useValue: prismaMock },
       ],
     }).compile();

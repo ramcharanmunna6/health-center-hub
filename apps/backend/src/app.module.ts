@@ -25,11 +25,13 @@ import { TimelineModule } from './timeline/timeline.module';
 import { ClinicalModule } from './clinical/clinical.module';
 import { HealthModule } from './health/health.module';
 import { InteroperabilityModule } from './interoperability/interoperability.module';
+import { ObservabilityModule } from './common/observability/observability.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware';
 
 @Module({
   imports: [
+    ObservabilityModule,
     PrismaModule,
     AuditModule,
     AuthModule,
