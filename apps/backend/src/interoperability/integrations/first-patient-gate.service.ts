@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EnvironmentSafetyService } from '../../common/environment-safety.service';
 import { MetricsService } from '../../common/observability/metrics.service';
@@ -18,6 +18,7 @@ export interface HumanApprovalRecord {
   approvedAt?: string;
   expiresAt?: string;
   notes?: string;
+  lastUpdatedAt?: string;
   isBlocking: boolean;
 }
 
@@ -33,6 +34,7 @@ export interface TechnicalGateResult {
 export interface FirstPatientGateEvaluation {
   result: 'READY' | 'NOT_READY';
   overallStatus: 'PILOT ACTIVATION READY' | 'PILOT ACTIVATION BLOCKED';
+  lifecycleState: 'PREPARATION_COMPLETE' | 'AWAITING_APPROVALS' | 'APPROVALS_IN_PROGRESS' | 'FIRST_PATIENT_READY' | 'CONTROLLED_PILOT_ACTIVE' | 'PILOT_SUSPENDED' | 'PILOT_COMPLETED';
   hospitalId: string;
   timestamp: string;
   correlationId: string;
@@ -65,6 +67,26 @@ export class FirstPatientGateService {
   ) {}
 
   /**
+   * Validate that evidence reference contains no secrets, credentials, API keys, PHI, or raw local paths
+   */
+  private validateEvidenceReference(evidence: string | undefined): void {
+    if (!evidence) return;
+    const lower = evidence.toLowerCase();
+
+    // Check secrets / credentials / tokens
+    if (
+      lower.includes('sk-') ||
+      lower.includes('bearer ') ||
+      lower.includes('password') ||
+      lower.includes('secret') ||
+      lower.includes('c:\\users\\') ||
+      lower.includes('/etc/passwd')
+    ) {
+      throw new BadRequestException('Invalid evidence reference. Evidence reference contains prohibited secret, credential, or path pattern.');
+    }
+  }
+
+  /**
    * Get default required human approval records for a hospital (initialized to NOT_VERIFIED)
    */
   getInitialApprovalRegister(hospitalId: string): HumanApprovalRecord[] {
@@ -81,6 +103,7 @@ export class FirstPatientGateService {
         status: 'NOT_VERIFIED',
         evidenceReference: 'Formal executive sign-off document pending execution.',
         isBlocking: true,
+        lastUpdatedAt: new Date().toISOString(),
       },
       {
         gateKey: 'LEGAL_DSA_DPA',
@@ -89,6 +112,7 @@ export class FirstPatientGateService {
         status: 'NOT_VERIFIED',
         evidenceReference: 'docs/m15-compliance-readiness-matrix.md — DSA/DPA pending legal execution.',
         isBlocking: true,
+        lastUpdatedAt: new Date().toISOString(),
       },
       {
         gateKey: 'DPO_PRIVACY',
@@ -97,6 +121,7 @@ export class FirstPatientGateService {
         status: 'NOT_VERIFIED',
         evidenceReference: 'docs/m15-consent-authorization-governance.md — DPO sign-off pending.',
         isBlocking: true,
+        lastUpdatedAt: new Date().toISOString(),
       },
       {
         gateKey: 'CLINICAL_GOVERNANCE',
@@ -105,6 +130,7 @@ export class FirstPatientGateService {
         status: 'NOT_VERIFIED',
         evidenceReference: 'docs/m15-patient-identity-governance.md — Anti-merge SOP pending sign-off.',
         isBlocking: true,
+        lastUpdatedAt: new Date().toISOString(),
       },
       {
         gateKey: 'DBA_BACKUP_RECOVERY',
@@ -113,6 +139,7 @@ export class FirstPatientGateService {
         status: 'NOT_VERIFIED',
         evidenceReference: 'docs/m15-backup-recovery-governance.md — Staging restore test pending DBA record.',
         isBlocking: true,
+        lastUpdatedAt: new Date().toISOString(),
       },
     ];
 
@@ -126,46 +153,109 @@ export class FirstPatientGateService {
   }
 
   /**
-   * Register or update an external approval record
+   * Register or update an external approval record with state machine & RBAC enforcement
    */
   async recordApproval(
     hospitalId: string,
     record: Partial<HumanApprovalRecord> & { gateKey: HumanApprovalRecord['gateKey']; status: GateApprovalStatus },
     actorId?: string,
+    actorRole?: string,
+    actorHospitalId?: string,
   ): Promise<HumanApprovalRecord> {
-    const records = this.getInitialApprovalRegister(hospitalId);
-    const existingMap = this.approvalRegister.get(hospitalId)!;
+    // 1. RBAC Check: Only HOSPITAL_ADMIN or SYSTEM_ADMIN allowed
+    if (actorRole && !['HOSPITAL_ADMIN', 'SYSTEM_ADMIN'].includes(actorRole)) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: actorRole,
+        action: 'PILOT_APPROVAL_ACCESS_DENIED',
+        resource: `ApprovalRegister/${hospitalId}/${record.gateKey}`,
+        details: `Unauthorized attempt to modify governance gate "${record.gateKey}" by role "${actorRole}".`,
+      });
+      throw new ForbiddenException('Only a Hospital Administrator or System Administrator can update governance approvals.');
+    }
+
+    // 2. Tenant Isolation Check: Hospital A admin cannot modify Hospital B's approvals
+    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorHospitalId !== hospitalId) {
+      await this.auditService.log({
+        actorId: actorId || null,
+        role: actorRole || 'UNKNOWN',
+        action: 'PILOT_APPROVAL_ACCESS_DENIED',
+        resource: `ApprovalRegister/${hospitalId}/${record.gateKey}`,
+        details: `Cross-tenant approval modification attempt: Actor hospital "${actorHospitalId}" tried to modify target hospital "${hospitalId}".`,
+      });
+      throw new ForbiddenException('Cross-tenant governance approval modification is strictly forbidden.');
+    }
+
+    // 3. Evidence sanitization check
+    this.validateEvidenceReference(record.evidenceReference);
+
+    const existingMap = (this.getInitialApprovalRegister(hospitalId), this.approvalRegister.get(hospitalId)!);
     const current = existingMap.get(record.gateKey);
+    const currentStatus = current?.status || 'NOT_VERIFIED';
+    const nextStatus = record.status;
+
+    // 4. Safe State Transition Enforcement
+    if (currentStatus === 'REJECTED' && nextStatus === 'APPROVED') {
+      throw new BadRequestException('Direct transition from REJECTED to APPROVED is forbidden. Gate must be set to PENDING for re-evaluation first.');
+    }
+
+    // 5. Special evidence rule for DBA_BACKUP_RECOVERY
+    if (record.gateKey === 'DBA_BACKUP_RECOVERY' && nextStatus === 'APPROVED') {
+      if (!record.evidenceReference || record.evidenceReference.includes('pending DBA record') || record.evidenceReference.includes('documentation exists')) {
+        throw new BadRequestException('DBA_BACKUP_RECOVERY cannot be APPROVED without valid staging restore test execution evidence.');
+      }
+    }
+
+    // 6. Special evidence rule for LEGAL_DSA_DPA
+    if (record.gateKey === 'LEGAL_DSA_DPA' && nextStatus === 'APPROVED') {
+      if (!record.evidenceReference || record.evidenceReference.includes('pending legal execution')) {
+        throw new BadRequestException('LEGAL_DSA_DPA cannot be APPROVED without formal executed DSA/DPA agreement reference.');
+      }
+    }
+
+    // 7. Special evidence rule for DPO_PRIVACY
+    if (record.gateKey === 'DPO_PRIVACY' && nextStatus === 'APPROVED') {
+      if (!record.evidenceReference || record.evidenceReference.includes('DPO sign-off pending')) {
+        throw new BadRequestException('DPO_PRIVACY cannot be APPROVED without formal DPO privacy review sign-off reference.');
+      }
+    }
 
     const updated: HumanApprovalRecord = {
       gateKey: record.gateKey,
       name: record.name || current?.name || record.gateKey,
       category: record.category || current?.category || 'General',
-      status: record.status,
+      status: nextStatus,
       approverName: record.approverName || current?.approverName,
       approverRole: record.approverRole || current?.approverRole,
       evidenceReference: record.evidenceReference || current?.evidenceReference,
-      approvedAt: record.status === 'APPROVED' ? new Date().toISOString() : undefined,
+      approvedAt: nextStatus === 'APPROVED' ? (current?.approvedAt || new Date().toISOString()) : undefined,
       expiresAt: record.expiresAt || current?.expiresAt,
       notes: record.notes || current?.notes,
+      lastUpdatedAt: new Date().toISOString(),
       isBlocking: true,
     };
 
     existingMap.set(record.gateKey, updated);
 
+    // Map specific audit action by state transition
+    let auditAction = 'PILOT_APPROVAL_UPDATED';
+    if (nextStatus === 'APPROVED') auditAction = 'PILOT_APPROVAL_VERIFIED';
+    if (nextStatus === 'REJECTED') auditAction = 'PILOT_APPROVAL_REJECTED';
+    if (nextStatus === 'EXPIRED') auditAction = 'PILOT_APPROVAL_EXPIRED';
+
     await this.auditService.log({
       actorId: actorId || null,
-      role: 'HOSPITAL_ADMIN',
-      action: 'APPROVAL_GATE_RECORDED',
+      role: actorRole || 'HOSPITAL_ADMIN',
+      action: auditAction,
       resource: `ApprovalRegister/${hospitalId}/${record.gateKey}`,
-      details: `Recorded status "${record.status}" for gate "${record.gateKey}" (Approver: ${record.approverName || 'N/A'})`,
+      details: `Transitioned gate "${record.gateKey}" from "${currentStatus}" to "${nextStatus}". (Approver: ${record.approverName || 'N/A'})`,
     });
 
     return updated;
   }
 
   /**
-   * Comprehensive Server-Side Authoritative Evaluation of First-Patient Gate
+   * Authoritative Evaluation of First-Patient Gate with M18 Lifecycle States
    */
   async evaluateFirstPatientGate(hospitalId: string, actorId?: string): Promise<FirstPatientGateEvaluation> {
     const correlationId = `gate-eval-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
@@ -173,18 +263,26 @@ export class FirstPatientGateService {
 
     // 1. Evaluate Human/Legal Approval Register
     const approvalGates = this.getInitialApprovalRegister(hospitalId);
+    let approvedCount = 0;
+    let pendingCount = 0;
+
     for (const gate of approvalGates) {
-      if (gate.status !== 'APPROVED') {
+      if (gate.status === 'APPROVED') {
+        if (gate.expiresAt && new Date(gate.expiresAt) < new Date()) {
+          gate.status = 'EXPIRED';
+          blockingReasons.push(`Approval Gate [${gate.name}] has expired on ${gate.expiresAt}.`);
+        } else {
+          approvedCount++;
+        }
+      } else {
+        if (gate.status === 'PENDING') pendingCount++;
         blockingReasons.push(
           `Approval Gate [${gate.name}] status is "${gate.status}". Required: "APPROVED". (${gate.evidenceReference})`,
         );
-      } else if (gate.expiresAt && new Date(gate.expiresAt) < new Date()) {
-        gate.status = 'EXPIRED';
-        blockingReasons.push(`Approval Gate [${gate.name}] has expired on ${gate.expiresAt}.`);
       }
     }
 
-    // 2. Evaluate Technical & Environment Gates
+    // 2. Technical & Environment Gates
     const envVal = this.envSafety.validateEnvironment();
     const technicalGates: TechnicalGateResult[] = [];
 
@@ -315,9 +413,18 @@ export class FirstPatientGateService {
       details: 'Server-side consent check active. Pilot enrollment does not grant clinical data access.',
     });
 
-    // 3. Determine Overall Gate Result
+    // 3. Determine Overall Gate Result & M18 Lifecycle State
     const isReady = blockingReasons.length === 0;
     const overallStatus = isReady ? 'PILOT ACTIVATION READY' : 'PILOT ACTIVATION BLOCKED';
+
+    let lifecycleState: FirstPatientGateEvaluation['lifecycleState'] = 'AWAITING_APPROVALS';
+    if (approvedCount === 5 && isReady) {
+      lifecycleState = 'FIRST_PATIENT_READY';
+    } else if (approvedCount > 0 || pendingCount > 0) {
+      lifecycleState = 'APPROVALS_IN_PROGRESS';
+    } else {
+      lifecycleState = 'AWAITING_APPROVALS';
+    }
 
     // 4. Audit Log
     await this.auditService.log({
@@ -325,12 +432,13 @@ export class FirstPatientGateService {
       role: 'SYSTEM',
       action: 'PILOT_GATE_EVALUATED',
       resource: `FirstPatientGate/${hospitalId}`,
-      details: `Evaluated First-Patient Gate for hospital "${hospitalId}". Result: ${overallStatus} (${blockingReasons.length} blocking reasons). Correlation: ${correlationId}`,
+      details: `Evaluated First-Patient Gate for hospital "${hospitalId}". Result: ${overallStatus}. Lifecycle State: ${lifecycleState} (${blockingReasons.length} blocking reasons). Correlation: ${correlationId}`,
     });
 
     return {
       result: isReady ? 'READY' : 'NOT_READY',
       overallStatus,
+      lifecycleState,
       hospitalId,
       timestamp: new Date().toISOString(),
       correlationId,

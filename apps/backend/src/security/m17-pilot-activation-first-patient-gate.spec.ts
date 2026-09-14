@@ -109,7 +109,7 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
 
   it('8. Blocks activation when DPO Privacy approval has EXPIRED', async () => {
     const pastDate = new Date(Date.now() - 86400000).toISOString();
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', expiresAt: pastDate });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', evidenceReference: 'dpo-privacy-approval.pdf', expiresAt: pastDate });
     const res = await gateService.evaluateFirstPatientGate('hosp-A');
     expect(res.overallStatus).toBe('PILOT ACTIVATION BLOCKED');
     const dpoGate = res.approvalGates.find((g) => g.gateKey === 'DPO_PRIVACY');
@@ -117,10 +117,10 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
   });
 
   it('9. Blocks activation when Clinical Governance approval is NOT_VERIFIED', async () => {
-    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', evidenceReference: 'exec-auth-doc.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', evidenceReference: 'legal-dsa-dpa-v1.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', evidenceReference: 'dpo-privacy-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', evidenceReference: 'staging-restore-test-pass-001' });
     // Clinical gate is still NOT_VERIFIED
     const res = await gateService.evaluateFirstPatientGate('hosp-A');
     expect(res.overallStatus).toBe('PILOT ACTIVATION BLOCKED');
@@ -136,11 +136,11 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
   // 11-14: Successful Gate Unlocking & Activation Flow
   // -------------------------------------------------------------------
   it('11. Gate returns READY and PILOT ACTIVATION READY when all 5 approvals are APPROVED and technical gates pass', async () => {
-    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', approverName: 'Jane Doe Exec' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', approverName: 'Legal Counsel Smith' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', approverName: 'DPO Officer' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED', approverName: 'Dr. Chief Medical' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', approverName: 'Lead DBA' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', approverName: 'Jane Doe Exec', evidenceReference: 'exec-auth-doc.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', approverName: 'Legal Counsel Smith', evidenceReference: 'legal-dsa-dpa-v1.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', approverName: 'DPO Officer', evidenceReference: 'dpo-privacy-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED', approverName: 'Dr. Chief Medical', evidenceReference: 'clinical-sop-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', approverName: 'Lead DBA', evidenceReference: 'staging-restore-test-pass-001' });
 
     const res = await gateService.evaluateFirstPatientGate('hosp-A');
     expect(res.overallStatus).toBe('PILOT ACTIVATION READY');
@@ -225,11 +225,11 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
   // 21-25: Activation Success & Deactivation/Rollback Integrity
   // -------------------------------------------------------------------
   it('21. Emits PILOT_ACTIVATION_APPROVED and PILOT_ACTIVATED audit events when all gates pass', async () => {
-    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', evidenceReference: 'exec-auth-doc.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', evidenceReference: 'legal-dsa-dpa-v1.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', evidenceReference: 'dpo-privacy-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED', evidenceReference: 'clinical-sop-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', evidenceReference: 'staging-restore-test-pass-001' });
 
     const result = await activationService.requestActivation('hosp-A', 'int-101', 'admin-1', 'HOSPITAL_ADMIN');
     expect(result.status).toBe('ACTIVATED');
@@ -286,11 +286,11 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
   // 26-33: Tenant Isolation, Environment Safety & Guarantees
   // -------------------------------------------------------------------
   it('26. Evaluates tenant isolation (Hospital A approvals do NOT unlock Hospital B)', async () => {
-    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', evidenceReference: 'exec-auth-doc.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', evidenceReference: 'legal-dsa-dpa-v1.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', evidenceReference: 'dpo-privacy-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED', evidenceReference: 'clinical-sop-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', evidenceReference: 'staging-restore-test-pass-001' });
 
     const evalB = await gateService.evaluateFirstPatientGate('hosp-B');
     expect(evalB.overallStatus).toBe('PILOT ACTIVATION BLOCKED');
@@ -298,11 +298,11 @@ describe('Milestone 17 — Controlled Pilot Activation & First-Patient Gate Test
   });
 
   it('27. Prevents activation when environment is PRODUCTION and PRODUCTION_INTEGRATIONS_ENABLED is false', async () => {
-    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED' });
-    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'EXECUTIVE_SPONSOR', status: 'APPROVED', evidenceReference: 'exec-auth-doc.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'LEGAL_DSA_DPA', status: 'APPROVED', evidenceReference: 'legal-dsa-dpa-v1.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DPO_PRIVACY', status: 'APPROVED', evidenceReference: 'dpo-privacy-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'CLINICAL_GOVERNANCE', status: 'APPROVED', evidenceReference: 'clinical-sop-approval.pdf' });
+    await gateService.recordApproval('hosp-A', { gateKey: 'DBA_BACKUP_RECOVERY', status: 'APPROVED', evidenceReference: 'staging-restore-test-pass-001' });
 
     mockPrisma.hospitalIntegration.findUnique.mockResolvedValueOnce({
       id: 'int-prod', hospitalId: 'hosp-A', name: 'Prod Int', environment: 'PRODUCTION', isPilotApproved: true, status: 'APPROVED',

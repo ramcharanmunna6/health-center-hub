@@ -41,9 +41,24 @@
 
 ---
 
-## 3. Recommended Operator Reading Sequence
+## 3. Milestone M17 & M18 Controlled Pilot Activation & Governance Documents
 
-1. Start with **[m16-pilot-status.md](file:///d:/hospital/docs/m16-pilot-status.md)** and **[m15-pilot-release-record.md](file:///d:/hospital/docs/m15-pilot-release-record.md)** to verify baseline code hash and test status.
-2. Review **[m16-pilot-gate-assessment.md](file:///d:/hospital/docs/m16-pilot-gate-assessment.md)** and **[m15-first-patient-governance-gate.md](file:///d:/hospital/docs/m15-first-patient-governance-gate.md)** to identify outstanding human sign-offs.
-3. Review **[m16-incident-rehearsal.md](file:///d:/hospital/docs/m16-incident-rehearsal.md)** for operational triage and emergency kill-switch procedures.
-4. Execute sign-offs and attach evidence to **[m15-pilot-evidence-package.md](file:///d:/hospital/docs/m15-pilot-evidence-package.md)**.
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **23** | [m17-first-patient-gate.md](file:///d:/hospital/docs/m17-first-patient-gate.md) | Authoritative server-side First-Patient Gate evaluation specification. | Governance Committee |
+| **24** | [m18-governance-approval-plan.md](file:///d:/hospital/docs/m18-governance-approval-plan.md) | State machine transitions and approval gate verification plan. | Quality Lead |
+| **25** | [m18-approval-evidence-standard.md](file:///d:/hospital/docs/m18-approval-evidence-standard.md) | Standards for valid evidence references and secret redaction rules. | Compliance Officer / DPO |
+| **26** | [m18-first-patient-activation-runbook.md](file:///d:/hospital/docs/m18-first-patient-activation-runbook.md) | Step-by-step operational runbook for controlled activation. | Hospital Administrator |
+| **27** | [m18-governance-responsibility-matrix.md](file:///d:/hospital/docs/m18-governance-responsibility-matrix.md) | RACI matrix mapping stakeholder accountabilities across the 5 gates. | Steering Committee |
+| **28** | [m18-pilot-suspension-resumption.md](file:///d:/hospital/docs/m18-pilot-suspension-resumption.md) | Kill-switch suspension procedures and re-evaluation-based resumption. | Operations / IR Lead |
+| **29** | [m18-pilot-status.md](file:///d:/hospital/docs/m18-pilot-status.md) | Executive status report (`AWAITING_APPROVALS` / `PILOT ACTIVATION BLOCKED`). | Executive Sponsor |
+
+---
+
+## 4. Recommended Operator Reading Sequence
+
+1. Start with **[m18-pilot-status.md](file:///d:/hospital/docs/m18-pilot-status.md)** and **[m17-first-patient-gate.md](file:///d:/hospital/docs/m17-first-patient-gate.md)** to verify gate status (`PILOT ACTIVATION BLOCKED`).
+2. Review **[m18-approval-evidence-standard.md](file:///d:/hospital/docs/m18-approval-evidence-standard.md)** for evidence criteria across all 5 stakeholder gates.
+3. Review **[m18-first-patient-activation-runbook.md](file:///d:/hospital/docs/m18-first-patient-activation-runbook.md)** for controlled activation procedures once sign-offs are obtained.
+4. Execute sign-offs and maintain immutable audit log evidence in **[m18-approval-gate-test-report.md](file:///d:/hospital/docs/m18-approval-gate-test-report.md)**.
+

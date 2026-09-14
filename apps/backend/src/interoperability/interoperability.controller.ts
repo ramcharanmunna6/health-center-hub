@@ -705,21 +705,28 @@ export class InteroperabilityController {
     return this.gateService.evaluateFirstPatientGate(hospitalId || 'default-hospital-1', req.user?.userId);
   }
 
-  @ApiOperation({ summary: 'Record external approval gate status (M17)', description: 'Records executive, legal, DPO, clinical, or DBA approval in register.' })
+  @ApiOperation({ summary: 'Record external approval gate status (M17/M18)', description: 'Records executive, legal, DPO, clinical, or DBA approval in register.' })
   @Post('pilot/approvals')
   @Roles(UserRole.HOSPITAL_ADMIN)
   recordApprovalGate(@Body() body: RecordApprovalDto, @Req() req: any) {
-    return this.gateService.recordApproval(body.hospitalId, body, req.user?.userId);
+    const actorHospitalId = req.user?.staff?.hospitalId || req.user?.hospitalId;
+    return this.gateService.recordApproval(
+      body.hospitalId,
+      body,
+      req.user?.userId,
+      req.user?.role || 'HOSPITAL_ADMIN',
+      actorHospitalId,
+    );
   }
 
-  @ApiOperation({ summary: 'Get approval register for hospital (M17)', description: 'Returns approval register records.' })
+  @ApiOperation({ summary: 'Get approval register for hospital (M17/M18)', description: 'Returns approval register records.' })
   @Get('pilot/approvals')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   getApprovalRegister(@Query('hospitalId') hospitalId: string) {
     return this.gateService.getInitialApprovalRegister(hospitalId || 'default-hospital-1');
   }
 
-  @ApiOperation({ summary: 'Formally request controlled pilot activation (M17)', description: 'Re-evaluates every gate and activates pilot if 100% verified.' })
+  @ApiOperation({ summary: 'Formally request controlled pilot activation (M17/M18)', description: 'Re-evaluates every gate and activates pilot if 100% verified.' })
   @Post('pilot/activate-first-patient')
   @Roles(UserRole.HOSPITAL_ADMIN)
   activateFirstPatient(@Body() body: ActivateFirstPatientDto, @Req() req: any) {
@@ -731,7 +738,32 @@ export class InteroperabilityController {
     );
   }
 
-  @ApiOperation({ summary: 'Deactivate / Rollback controlled pilot (M17)', description: 'Safely deactivates pilot without deleting clinical or consent data.' })
+  @ApiOperation({ summary: 'Suspend controlled pilot (M18)', description: 'Safely suspends pilot integration activity.' })
+  @Post('pilot/suspend')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  suspendPilot(@Body() body: DeactivatePilotDto, @Req() req: any) {
+    return this.activationService.suspendPilot(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || 'HOSPITAL_ADMIN',
+      body.reason,
+    );
+  }
+
+  @ApiOperation({ summary: 'Request pilot resumption (M18)', description: 'Re-evaluates First-Patient Gate before resuming active pilot status.' })
+  @Post('pilot/resume')
+  @Roles(UserRole.HOSPITAL_ADMIN)
+  resumePilot(@Body() body: ActivateFirstPatientDto, @Req() req: any) {
+    return this.activationService.requestResumption(
+      body.hospitalId,
+      body.integrationId,
+      req.user?.userId || 'admin-user',
+      req.user?.role || 'HOSPITAL_ADMIN',
+    );
+  }
+
+  @ApiOperation({ summary: 'Deactivate / Rollback controlled pilot (M17/M18)', description: 'Safely deactivates pilot without deleting clinical or consent data.' })
   @Post('pilot/deactivate')
   @Roles(UserRole.HOSPITAL_ADMIN)
   deactivatePilot(@Body() body: DeactivatePilotDto, @Req() req: any) {
@@ -744,7 +776,7 @@ export class InteroperabilityController {
     );
   }
 
-  @ApiOperation({ summary: 'Get M17 Controlled Pilot Status', description: 'Returns overall pilot activation status and gate readiness breakdown.' })
+  @ApiOperation({ summary: 'Get Controlled Pilot Status (M17/M18)', description: 'Returns overall pilot activation status, lifecycle state, and gate readiness breakdown.' })
   @Get('pilot/status')
   @Roles(UserRole.HOSPITAL_ADMIN, UserRole.DOCTOR)
   getPilotStatus(@Query('hospitalId') hospitalId: string) {

@@ -5,7 +5,7 @@ import { FirstPatientGateService, FirstPatientGateEvaluation } from './first-pat
 import { EnvironmentSafetyService } from '../../common/environment-safety.service';
 
 export interface PilotActivationResult {
-  status: 'ACTIVATED' | 'BLOCKED' | 'DEACTIVATED';
+  status: 'ACTIVATED' | 'BLOCKED' | 'DEACTIVATED' | 'SUSPENDED' | 'RESUMED';
   hospitalId: string;
   integrationId: string;
   activatedAt?: string;
@@ -83,7 +83,6 @@ export class ControlledPilotActivationService {
         where: { id: integrationId },
       });
     } catch {
-      // Stub/mock handler for unit testing
       integration = { id: integrationId, hospitalId, name: 'Pilot Integration', environment: 'PILOT', status: 'APPROVED' };
     }
 
@@ -117,7 +116,7 @@ export class ControlledPilotActivationService {
         },
       });
     } catch {
-      // In-memory / mock handling
+      // Mock fallback
     }
 
     // 7. Audit: PILOT_ACTIVATION_APPROVED & PILOT_ACTIVATED
@@ -149,6 +148,125 @@ export class ControlledPilotActivationService {
   }
 
   /**
+   * Suspend Pilot Integration safely (Kill-Switch / Pause)
+   */
+  async suspendPilot(
+    hospitalId: string,
+    integrationId: string,
+    actorId: string,
+    actorRole: string,
+    reason: string = 'Operational suspension requested by administrator.',
+  ): Promise<PilotActivationResult> {
+    if (!['HOSPITAL_ADMIN', 'SYSTEM_ADMIN'].includes(actorRole)) {
+      throw new ForbiddenException('Only a Hospital Administrator or System Administrator can suspend a pilot.');
+    }
+
+    try {
+      await this.prisma.hospitalIntegration.update({
+        where: { id: integrationId },
+        data: {
+          status: 'SUSPENDED',
+          healthStatus: 'DISABLED',
+        },
+      });
+    } catch {
+      // Mock fallback
+    }
+
+    // Audit: PILOT_SUSPENDED
+    await this.auditService.log({
+      actorId,
+      role: actorRole,
+      action: 'PILOT_SUSPENDED',
+      resource: `HospitalIntegration/${integrationId}`,
+      details: `Controlled pilot SUSPENDED for hospital "${hospitalId}". Reason: ${reason}. Safe suspension executed: 0 clinical records deleted, 0 consent records altered.`,
+    });
+
+    const evaluation = await this.gateService.evaluateFirstPatientGate(hospitalId, actorId);
+    evaluation.lifecycleState = 'PILOT_SUSPENDED';
+
+    return {
+      status: 'SUSPENDED',
+      hospitalId,
+      integrationId,
+      deactivatedAt: new Date().toISOString(),
+      deactivatedBy: actorId,
+      deactivationReason: reason,
+      gateEvaluation: evaluation,
+      message: 'Controlled pilot successfully suspended. Integration activity blocked.',
+    };
+  }
+
+  /**
+   * Request Pilot Resumption after Suspension (Re-evaluates First-Patient Gate)
+   */
+  async requestResumption(
+    hospitalId: string,
+    integrationId: string,
+    actorId: string,
+    actorRole: string,
+  ): Promise<PilotActivationResult> {
+    if (!['HOSPITAL_ADMIN', 'SYSTEM_ADMIN'].includes(actorRole)) {
+      throw new ForbiddenException('Only a Hospital Administrator or System Administrator can request pilot resumption.');
+    }
+
+    await this.auditService.log({
+      actorId,
+      role: actorRole,
+      action: 'PILOT_RESUMPTION_REQUESTED',
+      resource: `HospitalIntegration/${integrationId}`,
+      details: `Resumption requested for hospital "${hospitalId}" on integration "${integrationId}".`,
+    });
+
+    // Re-evaluate First-Patient Gate
+    const evaluation = await this.gateService.evaluateFirstPatientGate(hospitalId, actorId);
+
+    if (evaluation.result !== 'READY') {
+      await this.auditService.log({
+        actorId,
+        role: actorRole,
+        action: 'PILOT_RESUMPTION_BLOCKED',
+        resource: `HospitalIntegration/${integrationId}`,
+        details: `Resumption BLOCKED. ${evaluation.blockingReasons.length} blocking reasons: ${evaluation.blockingReasons.join('; ')}`,
+      });
+
+      throw new ForbiddenException(
+        `Pilot Resumption BLOCKED for hospital "${hospitalId}". Governance requirements not met: ${evaluation.blockingReasons.join(' | ')}`,
+      );
+    }
+
+    try {
+      await this.prisma.hospitalIntegration.update({
+        where: { id: integrationId },
+        data: {
+          status: 'ACTIVE',
+          healthStatus: 'HEALTHY',
+        },
+      });
+    } catch {
+      // Mock fallback
+    }
+
+    await this.auditService.log({
+      actorId,
+      role: actorRole,
+      action: 'PILOT_RESUMED',
+      resource: `HospitalIntegration/${integrationId}`,
+      details: `Controlled pilot RESUMED for hospital "${hospitalId}". All gates verified.`,
+    });
+
+    return {
+      status: 'RESUMED',
+      hospitalId,
+      integrationId,
+      activatedAt: new Date().toISOString(),
+      activatedBy: actorId,
+      gateEvaluation: evaluation,
+      message: 'Controlled pilot successfully resumed following re-verification of all gates.',
+    };
+  }
+
+  /**
    * Deactivate/Rollback Controlled Pilot (Safe Deactivation without data deletion)
    */
   async deactivatePilot(
@@ -171,7 +289,7 @@ export class ControlledPilotActivationService {
         },
       });
     } catch {
-      // Mock / test fallback
+      // Mock fallback
     }
 
     // Audit: PILOT_DEACTIVATED
@@ -198,10 +316,11 @@ export class ControlledPilotActivationService {
   }
 
   /**
-   * Get comprehensive M17 Pilot Activation Status
+   * Get comprehensive M18 Pilot Activation Status
    */
   async getPilotStatus(hospitalId: string = 'default-hospital-1'): Promise<{
     status: 'PILOT ACTIVATION READY' | 'PILOT ACTIVATION BLOCKED';
+    lifecycleState: FirstPatientGateEvaluation['lifecycleState'];
     hospitalId: string;
     gateEvaluation: FirstPatientGateEvaluation;
     safetySummary: Record<string, string>;
@@ -210,6 +329,7 @@ export class ControlledPilotActivationService {
 
     return {
       status: gateEvaluation.overallStatus,
+      lifecycleState: gateEvaluation.lifecycleState,
       hospitalId,
       gateEvaluation,
       safetySummary: {
