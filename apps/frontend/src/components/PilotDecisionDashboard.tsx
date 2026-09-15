@@ -27,6 +27,7 @@ import { ClinicalRiskStratificationPanel } from './ClinicalRiskStratificationPan
 import { SafetyIncidentRemediationDashboard } from './SafetyIncidentRemediationDashboard';
 import { AuditVerificationWorkbench } from './AuditVerificationWorkbench';
 import { ClinicalGovernanceReviewWorkbench } from './ClinicalGovernanceReviewWorkbench';
+import { GovernanceDecisionIntegrityWorkbench } from './GovernanceDecisionIntegrityWorkbench';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -235,6 +236,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M33 Clinical Governance Evidence Review & Human Sign-Off Workbench */}
       <ClinicalGovernanceReviewWorkbench hospitalId={hospitalId} />
+
+      {/* M34 Governance Decision Integrity & Controlled Activation Readiness Workbench */}
+      <GovernanceDecisionIntegrityWorkbench hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

@@ -131,6 +131,8 @@ model Hospital {
   governanceReviewFindings   GovernanceReviewFinding[]
   governanceEvidenceRequests GovernanceEvidenceRequest[]
   governanceSignoffs        GovernanceSignoff[]
+  governanceDecisionIntegrityChecks GovernanceDecisionIntegrityCheck[]
+  governanceReadinessSnapshots     GovernanceReadinessSnapshot[]
 
   @@map("hospitals")
 }
@@ -1313,5 +1315,40 @@ model GovernanceSignoff {
   @@index([hospitalId, gateKey])
   @@map("governance_signoffs")
 }
+
+model GovernanceDecisionIntegrityCheck {
+  id                   String   @id @default(uuid())
+  hospitalId           String
+  hospital             Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  reviewId             String?
+  packageId            String
+  gateKey              String
+  checkedBy            String
+  checkedRole          String
+  overallIntegrity     String   @default("PASS") // PASS | FAIL | REQUIRES_REVIEW
+  preconditionsJson    String   // JSON representation of decision preconditions
+  blockingReasonsJson  String   // JSON string array of blocking reasons
+  checkedAt            DateTime @default(now())
+
+  @@index([hospitalId, gateKey])
+  @@index([packageId, overallIntegrity])
+  @@map("governance_decision_integrity_checks")
+}
+
+model GovernanceReadinessSnapshot {
+  id                         String   @id @default(uuid())
+  hospitalId                 String
+  hospital                   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  calculatedBy               String
+  readinessState             String   @default("NOT_READY") // NOT_READY | GATES_INCOMPLETE | EVIDENCE_INCOMPLETE | REQUIRES_HUMAN_REVIEW | READY_FOR_ACTIVATION_REVIEW
+  fiveGateSummaryJson        String
+  technicalPrerequisitesJson String
+  blockingConditionsJson     String
+  calculatedAt               DateTime @default(now())
+
+  @@index([hospitalId, readinessState])
+  @@map("governance_readiness_snapshots")
+}
+
 
 

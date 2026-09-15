@@ -6,6 +6,9 @@ import { InteroperabilityModule } from '../interoperability/interoperability.mod
 import { AiModule } from '../ai/ai.module';
 import { GovernanceReviewService } from './governance-review.service';
 import { GovernanceReviewController } from './governance-review.controller';
+import { GovernanceDecisionIntegrityService } from './governance-decision-integrity.service';
+import { GovernanceDecisionIntegrityController } from './governance-decision-integrity.controller';
+import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Module({
   imports: [
@@ -15,8 +18,18 @@ import { GovernanceReviewController } from './governance-review.controller';
     InteroperabilityModule,
     AiModule,
   ],
-  controllers: [GovernanceReviewController],
-  providers: [GovernanceReviewService],
-  exports: [GovernanceReviewService],
+  controllers: [
+    GovernanceReviewController,
+    GovernanceDecisionIntegrityController,
+  ],
+  providers: [
+    GovernanceReviewService,
+    GovernanceDecisionIntegrityService,
+    EnvironmentSafetyService,
+  ],
+  exports: [
+    GovernanceReviewService,
+    GovernanceDecisionIntegrityService,
+  ],
 })
 export class GovernanceReviewModule {}

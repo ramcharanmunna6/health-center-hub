@@ -227,4 +227,19 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M33 Security & Human Governance Test Suite (40 tests passing 100%)
 - [x] Complete Documentation (`docs/m33-governance-review.md`)
 
+---
+
+## 🚩 Milestone 34: Clinical Governance Decision Integrity & Controlled Activation Readiness (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceDecisionIntegrityCheck` & `GovernanceReadinessSnapshot` for Supabase PostgreSQL
+- [x] 10 Decision Preconditions Inspector Engine (`GovernanceDecisionIntegrityService`)
+- [x] Final Server-Side Decision Revalidation with Idempotency & Concurrency Guards
+- [x] Unresolved Blocking Findings & Open Evidence Request Validation
+- [x] Server-Side Controlled Activation Readiness Evaluator (`NOT_READY`, `GATES_INCOMPLETE`, `EVIDENCE_INCOMPLETE`, `REQUIRES_HUMAN_REVIEW`, `READY_FOR_ACTIVATION_REVIEW`)
+- [x] Administrative AI Decision Integrity Narrative (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Handler (`SHOW_DECISION_READINESS`, `SHOW_GATE_PRECONDITIONS`, `SHOW_BLOCKING_FINDINGS`, `SHOW_ACTIVATION_READINESS`)
+- [x] Integrated Decision Integrity & Readiness UI (`GovernanceDecisionIntegrityWorkbench.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M34 Security & Decision Integrity Test Suite (40 tests passing 100%)
+- [x] Complete Documentation (`docs/m34-governance-decision-integrity.md`)
+
+
 
