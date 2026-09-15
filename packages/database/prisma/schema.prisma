@@ -68,6 +68,7 @@ model Patient {
   carePlanTasks             CarePlanTask[]
   clinicalRiskAssessments   ClinicalRiskAssessment[]
   clinicalEscalations       ClinicalEscalationProtocol[]
+  safetyRemediationTasks    SafetyRemediationTask[]
 
   @@map("patients")
 }
@@ -121,6 +122,9 @@ model Hospital {
   carePlanTasks             CarePlanTask[]
   clinicalRiskAssessments   ClinicalRiskAssessment[]
   clinicalEscalations       ClinicalEscalationProtocol[]
+  safetyRemediationTasks    SafetyRemediationTask[]
+  clinicalShiftHandovers    ClinicalShiftHandover[]
+  auditEvidencePackages     AuditEvidencePackage[]
 
   @@map("hospitals")
 }
@@ -1100,5 +1104,74 @@ model ClinicalEscalationProtocol {
   @@map("clinical_escalation_protocols")
 }
 
+model SafetyRemediationTask {
+  id                String    @id @default(uuid())
+  patientId         String?
+  patient           Patient?  @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  hospitalId        String
+  hospital          Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  sourceType        String    @default("CDS_ALERT") // CDS_ALERT | ADVERSE_EVENT | RPM_VITAL | RISK_DETERIORATION | CARE_PLAN
+  sourceId          String?
+  title             String
+  description       String
+  riskCategory      String    @default("HIGH") // LOW | MEDIUM | HIGH | CRITICAL
+  assignedRole      String    @default("DOCTOR") // DOCTOR | NURSE | HOSPITAL_STAFF
+  assignedUserId    String?
+  status            String    @default("DETECTED") // DETECTED | TRIAGED | REMEDIATION_ASSIGNED | ACKNOWLEDGED | IN_PROGRESS | AWAITING_VERIFICATION | VERIFIED | RESOLVED | CANCELLED
+  acknowledgedBy    String?
+  acknowledgedAt    DateTime?
+  completedBy       String?
+  completedAt       DateTime?
+  verifiedBy        String?
+  verifiedAt        DateTime?
+  verificationNotes String?
+  resolvedBy        String?
+  resolvedAt        DateTime?
+  dueDate           DateTime?
+  isOverdue         Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
+  @@index([hospitalId, status])
+  @@index([patientId, riskCategory])
+  @@index([dueDate])
+  @@map("safety_remediation_tasks")
+}
 
+model ClinicalShiftHandover {
+  id                String    @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  shiftType         String    @default("DAY_TO_NIGHT") // DAY_TO_NIGHT | NIGHT_TO_DAY | SHIFT_CHANGE
+  outgoingUserId    String
+  outgoingRole      String
+  incomingUserId    String?
+  incomingRole      String?   @default("DOCTOR")
+  handoverSummary   String
+  unresolvedTaskIds String    // JSON string array of task IDs
+  status            String    @default("CREATED") // CREATED | SIGNED_OUTGOING | ACKNOWLEDGED_INCOMING
+  signedAt          DateTime?
+  acknowledgedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([hospitalId, status])
+  @@map("clinical_shift_handovers")
+}
+
+model AuditEvidencePackage {
+  id                     String   @id @default(uuid())
+  hospitalId             String
+  hospital               Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  packageVersion         String   @default("1.0.0")
+  generatedBy            String
+  packageScope           String   @default("SAFETY_REMEDIATION_SUMMARY")
+  itemCount              Int      @default(0)
+  packageDataJson        String   // PHI-minimized JSON string
+  checksumSha256         String   // SHA-256 package data hash
+  governanceReviewStatus String   @default("READY_FOR_REVIEW") // READY_FOR_REVIEW | INCOMPLETE | REVIEWED
+  createdAt              DateTime @default(now())
+
+  @@index([hospitalId, governanceReviewStatus])
+  @@map("audit_evidence_packages")
+}
