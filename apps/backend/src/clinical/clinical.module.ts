@@ -7,12 +7,14 @@ import { CarePlanService } from './care-plan.service';
 import { QualityMetricsService } from './quality-metrics.service';
 import { ClinicalRiskService } from './clinical-risk.service';
 import { SafetyRemediationService } from './safety-remediation.service';
+import { AuditVerificationService } from './audit-verification.service';
 import { ClinicalController } from './clinical.controller';
 import { CdsSafetyController } from './cds-safety.controller';
 import { ClinicalCopilotController } from './clinical-copilot.controller';
 import { QualityMetricsController } from './quality-metrics.controller';
 import { ClinicalRiskController } from './clinical-risk.controller';
 import { SafetyRemediationController } from './safety-remediation.controller';
+import { AuditVerificationController } from './audit-verification.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { ConsentModule } from '../consent/consent.module';
@@ -28,6 +30,7 @@ import { AiModule } from '../ai/ai.module';
     QualityMetricsController,
     ClinicalRiskController,
     SafetyRemediationController,
+    AuditVerificationController,
   ],
   providers: [
     MedicationSafetyService,
@@ -38,6 +41,7 @@ import { AiModule } from '../ai/ai.module';
     QualityMetricsService,
     ClinicalRiskService,
     SafetyRemediationService,
+    AuditVerificationService,
   ],
   exports: [
     MedicationSafetyService,
@@ -48,6 +52,7 @@ import { AiModule } from '../ai/ai.module';
     QualityMetricsService,
     ClinicalRiskService,
     SafetyRemediationService,
+    AuditVerificationService,
   ],
 })
 export class ClinicalModule {}

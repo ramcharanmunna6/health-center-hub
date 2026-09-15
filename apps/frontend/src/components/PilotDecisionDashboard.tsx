@@ -25,6 +25,7 @@ import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
 import { QualityMetricsDashboard } from './QualityMetricsDashboard';
 import { ClinicalRiskStratificationPanel } from './ClinicalRiskStratificationPanel';
 import { SafetyIncidentRemediationDashboard } from './SafetyIncidentRemediationDashboard';
+import { AuditVerificationWorkbench } from './AuditVerificationWorkbench';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -227,6 +228,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M31 Closed-Loop Clinical Safety & Shift Handover Panel */}
       <SafetyIncidentRemediationDashboard />
+
+      {/* M32 Audit Verification & Compliance Inspection Workbench */}
+      <AuditVerificationWorkbench hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

@@ -125,6 +125,8 @@ model Hospital {
   safetyRemediationTasks    SafetyRemediationTask[]
   clinicalShiftHandovers    ClinicalShiftHandover[]
   auditEvidencePackages     AuditEvidencePackage[]
+  auditVerificationResults  AuditVerificationResult[]
+  complianceInspectionReports ComplianceInspectionReport[]
 
   @@map("hospitals")
 }
@@ -1172,6 +1174,49 @@ model AuditEvidencePackage {
   governanceReviewStatus String   @default("READY_FOR_REVIEW") // READY_FOR_REVIEW | INCOMPLETE | REVIEWED
   createdAt              DateTime @default(now())
 
+  verificationResults    AuditVerificationResult[]
+
   @@index([hospitalId, governanceReviewStatus])
   @@map("audit_evidence_packages")
 }
+
+model AuditVerificationResult {
+  id                   String               @id @default(uuid())
+  packageId            String
+  package              AuditEvidencePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  hospitalId           String
+  hospital             Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  verifiedBy           String
+  verifiedRole         String
+  checksumStatus       String               @default("VALID") // VALID | MISMATCH | MISSING_CHECKSUM | INVALID_PACKAGE | UNVERIFIABLE
+  calculatedChecksum   String
+  storedChecksum       String
+  readinessState       String               @default("READY_FOR_HUMAN_REVIEW") // NOT_READY | INCOMPLETE | READY_FOR_HUMAN_REVIEW
+  evidenceMatrixJson   String               // JSON representation of 5-gate evidence matrix
+  missingEvidenceList  String               // JSON string array of missing evidence items
+  conflictNotes        String?
+  verificationTimestamp DateTime             @default(now())
+
+  @@index([packageId, checksumStatus])
+  @@index([hospitalId, readinessState])
+  @@map("audit_verification_results")
+}
+
+model ComplianceInspectionReport {
+  id                   String   @id @default(uuid())
+  hospitalId           String
+  hospital             Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  packageId            String?
+  reportScope          String   @default("GOVERNANCE_READINESS_INSPECTION")
+  generatedBy          String
+  overallReadiness     String   @default("READY_FOR_HUMAN_REVIEW") // NOT_READY | INCOMPLETE | READY_FOR_HUMAN_REVIEW
+  integrityResult      String   @default("VALID") // VALID | MISMATCH | INVALID
+  fiveGateStatusJson   String   // JSON representation of 5 M25 gates (all NOT_VERIFIED)
+  humanReviewRequired  Boolean  @default(true)
+  reportMetadataJson   String
+  createdAt            DateTime @default(now())
+
+  @@index([hospitalId, overallReadiness])
+  @@map("compliance_inspection_reports")
+}
+

@@ -198,3 +198,18 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Safety Workspace UI Component (`SafetyIncidentRemediationDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
 - [x] Comprehensive M31 Security & Closed-Loop Test Suite (45 tests passing 100%)
 - [x] Complete Documentation (`docs/m31-closed-loop-safety-remediation-handover.md`)
+
+---
+
+## 🚩 Milestone 32: Clinical Audit Package Verification & Automated Compliance Inspection Workbench (COMPLETED & VERIFIED)
+- [x] Prisma Models `AuditVerificationResult` & `ComplianceInspectionReport` for Supabase PostgreSQL
+- [x] Automated SHA-256 Checksum Recomputation Engine (`AuditVerificationService`) with Integrity Status (`VALID`, `MISMATCH`, `MISSING_CHECKSUM`, `INVALID_PACKAGE`, `UNVERIFIABLE`)
+- [x] M25 Five Governance Gates Evidence Matrix Inspector (`EXECUTIVE_SPONSOR`, `LEGAL_DSA_DPA`, `DPO_PRIVACY`, `CLINICAL_GOVERNANCE`, `DBA_BACKUP_RECOVERY`)
+- [x] Compliance Readiness Evaluator (`NOT_READY`, `INCOMPLETE`, `READY_FOR_HUMAN_REVIEW`)
+- [x] Strict Critical Governance Boundary (Zero automatic governance gate approval, zero pilot activation, zero Level 0 -> Level 1 promotion)
+- [x] Administrative AI Compliance Summary Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_AUDIT_VERIFICATION`, `SHOW_GOVERNANCE_EVIDENCE_STATUS`, `SHOW_MISSING_EVIDENCE`, `SHOW_COMPLIANCE_READINESS`)
+- [x] Integrated Audit Inspection Workbench UI (`AuditVerificationWorkbench.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M32 Security & Verification Test Suite (40 tests passing 100%)
+- [x] Complete Documentation (`docs/m32-audit-verification.md`)
+
