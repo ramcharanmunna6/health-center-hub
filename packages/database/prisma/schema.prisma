@@ -127,6 +127,10 @@ model Hospital {
   auditEvidencePackages     AuditEvidencePackage[]
   auditVerificationResults  AuditVerificationResult[]
   complianceInspectionReports ComplianceInspectionReport[]
+  governanceReviews         GovernanceReview[]
+  governanceReviewFindings   GovernanceReviewFinding[]
+  governanceEvidenceRequests GovernanceEvidenceRequest[]
+  governanceSignoffs        GovernanceSignoff[]
 
   @@map("hospitals")
 }
@@ -1175,6 +1179,7 @@ model AuditEvidencePackage {
   createdAt              DateTime @default(now())
 
   verificationResults    AuditVerificationResult[]
+  governanceReviews      GovernanceReview[]
 
   @@index([hospitalId, governanceReviewStatus])
   @@map("audit_evidence_packages")
@@ -1219,4 +1224,94 @@ model ComplianceInspectionReport {
   @@index([hospitalId, overallReadiness])
   @@map("compliance_inspection_reports")
 }
+
+model GovernanceReview {
+  id                   String                      @id @default(uuid())
+  hospitalId           String
+  hospital             Hospital                    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  packageId            String
+  package              AuditEvidencePackage        @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  gateKey              String                      // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY
+  reviewStatus         String                      @default("NOT_STARTED") // NOT_STARTED | IN_REVIEW | EVIDENCE_QUERY | READY_FOR_DECISION | APPROVED | REJECTED
+  assignedReviewerId   String?
+  assignedReviewerRole String?
+  startedAt            DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+
+  findings             GovernanceReviewFinding[]
+  evidenceRequests     GovernanceEvidenceRequest[]
+  signoffs             GovernanceSignoff[]
+
+  @@index([hospitalId, gateKey])
+  @@index([packageId, reviewStatus])
+  @@map("governance_reviews")
+}
+
+model GovernanceReviewFinding {
+  id             String           @id @default(uuid())
+  reviewId       String
+  review         GovernanceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  hospitalId     String
+  hospital       Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey        String
+  findingType    String           // EVIDENCE_ACCEPTED | EVIDENCE_INSUFFICIENT | EVIDENCE_MISSING | EVIDENCE_EXPIRED | EVIDENCE_CONFLICT | CLARIFICATION_REQUIRED | REVIEWER_CONCERN
+  summary        String
+  details        String?
+  createdById    String
+  createdByRole  String
+  createdAt      DateTime         @default(now())
+
+  @@index([reviewId, findingType])
+  @@index([hospitalId, gateKey])
+  @@map("governance_review_findings")
+}
+
+model GovernanceEvidenceRequest {
+  id                  String           @id @default(uuid())
+  reviewId            String
+  review              GovernanceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  hospitalId          String
+  hospital            Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey             String
+  requestDescription  String
+  reason              String
+  requestedById       String
+  requestedByRole     String
+  status              String           @default("OPEN") // OPEN | FULFILLED | CANCELLED
+  evidenceReference   String?
+  fulfilledById       String?
+  fulfilledAt         DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([reviewId, status])
+  @@index([hospitalId, gateKey])
+  @@map("governance_evidence_requests")
+}
+
+model GovernanceSignoff {
+  id                   String           @id @default(uuid())
+  reviewId             String
+  review               GovernanceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  hospitalId           String
+  hospital             Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  packageId            String
+  gateKey              String
+  decision             String           // APPROVE | REJECT | REQUEST_MORE_EVIDENCE
+  rationale            String
+  reviewerId           String
+  reviewerRole         String
+  checksumAtSignoff    String
+  revalidatedAt        DateTime         @default(now())
+  m25TransitionStatus  String           @default("M25_UPDATED") // M25_UPDATED | M25_REJECTED | M25_PENDING
+  auditReference       String
+  signedAt             DateTime         @default(now())
+
+  @@index([reviewId, decision])
+  @@index([hospitalId, gateKey])
+  @@map("governance_signoffs")
+}
+
 

@@ -213,3 +213,18 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M32 Security & Verification Test Suite (40 tests passing 100%)
 - [x] Complete Documentation (`docs/m32-audit-verification.md`)
 
+---
+
+## 🚩 Milestone 33: Clinical Governance Evidence Review & Human Sign-Off Workflow (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceReview`, `GovernanceReviewFinding`, `GovernanceEvidenceRequest`, `GovernanceSignoff` for Supabase PostgreSQL
+- [x] Gate-Specific Role-Based Authorization & Separation of Duties (`EXECUTIVE_SPONSOR`, `LEGAL_COUNSEL`, `DPO`, `CLINICAL_GOVERNANCE_OFFICER`, `DBA`)
+- [x] Review Lifecycle Engine (`NOT_STARTED` -> `IN_REVIEW` -> `EVIDENCE_QUERY` -> `READY_FOR_DECISION` -> `APPROVED` | `REJECTED`)
+- [x] Structured Findings & Evidence Request Lifecycle (`OPEN` -> `FULFILLED` -> `CANCELLED`)
+- [x] Digital Human Sign-Off Engine with Server-Side SHA-256 Revalidation & Authoritative M25 Governance Integration (`FirstPatientGateService`)
+- [x] Administrative AI Review Narrative (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Handler (`SHOW_GOVERNANCE_REVIEW`, `SHOW_GATE_REVIEW_STATUS`, `SHOW_EVIDENCE_FINDINGS`, `SHOW_OPEN_EVIDENCE_REQUESTS`)
+- [x] Clinical Governance Review Workbench UI (`ClinicalGovernanceReviewWorkbench.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M33 Security & Human Governance Test Suite (40 tests passing 100%)
+- [x] Complete Documentation (`docs/m33-governance-review.md`)
+
+

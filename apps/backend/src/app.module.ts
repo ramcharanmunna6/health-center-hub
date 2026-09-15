@@ -25,6 +25,7 @@ import { TimelineModule } from './timeline/timeline.module';
 import { ClinicalModule } from './clinical/clinical.module';
 import { HealthModule } from './health/health.module';
 import { InteroperabilityModule } from './interoperability/interoperability.module';
+import { GovernanceReviewModule } from './governance/governance-review.module';
 import { ObservabilityModule } from './common/observability/observability.module';
 import { AlertingModule } from './alerting/alerting.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -60,6 +61,7 @@ import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware
     ClinicalModule,
     HealthModule,
     InteroperabilityModule,
+    GovernanceReviewModule,
   ],
 })
 export class AppModule implements NestModule {
