@@ -60,6 +60,8 @@ model Patient {
   pilotEnrollments          PilotCohortEnrollment[]
   patientVitals             PatientVital[]
   medicationAdherenceLogs   MedicationAdherenceLog[]
+  clinicalAdverseEvents     ClinicalAdverseEvent[]
+  cdsAlertLogs              CdsAlertLog[]
 
   @@map("patients")
 }
@@ -104,6 +106,9 @@ model Hospital {
   patientVitals             PatientVital[]
   vitalThresholdRules       VitalThresholdRule[]
   medicationAdherenceLogs   MedicationAdherenceLog[]
+  clinicalAdverseEvents     ClinicalAdverseEvent[]
+  drugVitalInteractionRules DrugVitalInteractionRule[]
+  cdsAlertLogs              CdsAlertLog[]
 
   @@map("hospitals")
 }
@@ -867,6 +872,72 @@ model MedicationAdherenceLog {
   @@index([patientId, status])
   @@index([hospitalId, status])
   @@map("medication_adherence_logs")
+}
+
+model ClinicalAdverseEvent {
+  id                    String   @id @default(uuid())
+  patientId             String
+  patient               Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId            String
+  hospital              Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  reporterId            String
+  reporterRole          String   @default("PATIENT") // PATIENT | DOCTOR | STAFF | CAREGIVER
+  suspectMedication     String?
+  vitalCorrelationType  String?  // BLOOD_PRESSURE | HEART_RATE | SPO2 | BLOOD_GLUCOSE | TEMPERATURE
+  vitalCorrelationValue String?
+  severity              String   @default("MODERATE") // MILD | MODERATE | SEVERE | LIFE_THREATENING
+  status                String   @default("REPORTED") // REPORTED | UNDER_REVIEW | ACTION_TAKEN | RESOLVED | CLOSED
+  description           String
+  resolutionNotes       String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([patientId, status])
+  @@index([hospitalId, status])
+  @@index([severity])
+  @@map("clinical_adverse_events")
+}
+
+model DrugVitalInteractionRule {
+  id                String   @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  drugKeyword       String   // e.g. "aspirin", "lisinopril", "metformin", "beta blocker", "insulin"
+  vitalType         String   // BLOOD_PRESSURE | HEART_RATE | SPO2 | BLOOD_GLUCOSE | TEMPERATURE
+  conditionOperator String   @default("LT") // LT | GT | BETWEEN
+  thresholdValue    Float
+  severity          String   @default("HIGH") // MEDIUM | HIGH | CRITICAL
+  clinicalWarning   String
+  recommendation    String
+  createdBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([hospitalId, drugKeyword])
+  @@map("drug_vital_interaction_rules")
+}
+
+model CdsAlertLog {
+  id             String   @id @default(uuid())
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId     String
+  hospital       Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  prescriptionId String?
+  vitalRecordId  String?
+  alertType      String   // DRUG_VITAL_INTERACTION | POLYPHARMACY | VITAL_THRESHOLD | DUPLICATE_DRUG
+  severity       String   @default("HIGH") // MEDIUM | HIGH | CRITICAL
+  title          String
+  description    String
+  recommendation String
+  acknowledged   Boolean  @default(false)
+  acknowledgedBy String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([patientId, alertType])
+  @@index([hospitalId, acknowledged])
+  @@map("cds_alert_logs")
 }
 
 

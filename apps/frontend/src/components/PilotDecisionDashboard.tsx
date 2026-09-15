@@ -20,6 +20,7 @@ import {
 
 import { M25GovernancePanel } from './M25GovernancePanel';
 import { RpmVitalsPanel } from './RpmVitalsPanel';
+import { CdsSafetyPanel } from './CdsSafetyPanel';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -207,6 +208,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M26 Clinical RPM Vitals Telemetry Panel */}
       <RpmVitalsPanel patientId="patient-demo-1" hospitalId={hospitalId} />
+
+      {/* M27 Clinical Decision Support & Adverse Event Surveillance Panel */}
+      <CdsSafetyPanel />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

@@ -66,6 +66,7 @@ export enum VoiceIntent {
 
   // Clinical Vitals & RPM Specific
   SHOW_MY_LAST_VITALS = 'SHOW_MY_LAST_VITALS',
+  SHOW_MY_SAFETY_ALERTS = 'SHOW_MY_SAFETY_ALERTS',
 
   // Emergency & Utility
   SHOW_EMERGENCY_PROFILE = 'SHOW_EMERGENCY_PROFILE',

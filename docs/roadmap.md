@@ -124,4 +124,31 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M25 Security & Live Pilot Readiness Test Suite (30 tests, 1,100 total tests passing 100%)
 - [x] Complete Documentation (`docs/m25-governance-approval-live-pilot-readiness.md`)
 
+---
+
+## 🚩 Milestone 26: Clinical Remote Patient Monitoring (RPM), Vital Telemetry & Cohort Safety Intelligence Engine (COMPLETED & VERIFIED)
+- [x] Prisma Models `PatientVital`, `VitalThresholdRule`, `MedicationAdherenceLog` for Supabase PostgreSQL
+- [x] LOINC Standardized Vital Coding (`85354-9`, `8867-4`, `2708-6`, `2339-0`, `8310-5`, `29463-7`)
+- [x] Physiological Threshold Evaluation Engine (`NORMAL`, `WARNING`, `CRITICAL`)
+- [x] Patient Medication Adherence Tracking (`TAKEN`, `MISSED`, `SKIPPED`)
+- [x] Consent-Bound AI Clinical Trend Summarization & PII Minimization Engine
+- [x] FHIR R4 `Observation` Bundle Generation for Inter-Hospital Export
+- [x] RPM Panel UI Component (`RpmVitalsPanel.tsx`) in Next.js Frontend Dashboard
+- [x] Comprehensive M26 Security & RPM Test Suite (42 tests, 1,142 total tests passing 100%)
+- [x] Complete Documentation (`docs/m26-rpm-vitals-cohort-safety.md`)
+
+---
+
+## 🚩 Milestone 27: Clinical Decision Support (CDS), Drug-Vital Interaction & Adverse Event Surveillance Engine (COMPLETED & VERIFIED)
+- [x] Prisma Models `ClinicalAdverseEvent`, `DrugVitalInteractionRule`, `CdsAlertLog` for Supabase PostgreSQL
+- [x] Real-Time Clinical Decision Support (CDS) Rule Evaluator (Beta-Blocker + Bradycardia, Antihypertensive + Hypotension, Polypharmacy)
+- [x] WHO / HL7 Standardized Adverse Event Taxonomy (`MILD`, `MODERATE`, `SEVERE`, `LIFE_THREATENING`)
+- [x] Patient, Doctor, Staff & Caregiver Adverse Safety Incident Reporting & Resolution Workflow
+- [x] Consent-Bound AI Clinical Safety Advisory Engine (`AiAuthorizationService`)
+- [x] FHIR R4 `AdverseEvent` Bundle Generation for Inter-Hospital Sharing
+- [x] Voice Integration (`SHOW_MY_SAFETY_ALERTS` intent) with Authorization Guard
+- [x] CDS Safety Panel UI Component (`CdsSafetyPanel.tsx`) in Next.js Frontend Dashboard
+- [x] Comprehensive M27 Security & CDS Test Suite (40 tests passing 100%)
+- [x] Complete Documentation (`docs/m27-cds-drug-vital-safety.md`)
+
 
