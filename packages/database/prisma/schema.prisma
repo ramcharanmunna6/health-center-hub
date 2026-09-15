@@ -137,6 +137,7 @@ model Hospital {
   governanceEvidenceChangeEvents   GovernanceEvidenceChangeEvent[]
   governanceSafetyFreezes          GovernanceSafetyFreeze[]
   governanceRevalidationRecords    GovernanceRevalidationRecord[]
+  governanceIncidents              GovernanceIncident[]
 
   @@map("hospitals")
 }
@@ -1450,6 +1451,58 @@ model GovernanceRevalidationRecord {
   @@index([hospitalId, status])
   @@map("governance_revalidation_records")
 }
+
+model GovernanceIncident {
+  id                    String    @id @default(uuid())
+  hospitalId            String
+  hospital              Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey               String    // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY
+  sourceEventId         String?
+  title                 String
+  category              String    // CHECKSUM_INTEGRITY_FAILURE | EVIDENCE_EXPIRED | EVIDENCE_REMOVED | EVIDENCE_UNAVAILABLE | EVIDENCE_STALE | PROVENANCE_MISMATCH | GOVERNANCE_STATE_CONFLICT | REVIEWER_AUTHORIZATION_CHANGE | REQUIRED_EVIDENCE_MISSING | BLOCKING_FINDING | SAFETY_FREEZE | REVALIDATION_FAILURE
+  severity              String    @default("HIGH") // CRITICAL | HIGH | MEDIUM | LOW
+  status                String    @default("OPEN") // OPEN | ACKNOWLEDGED | ASSIGNED | INVESTIGATING | AWAITING_REVALIDATION | AWAITING_HUMAN_REVIEW | RESOLVED | CLOSED | ESCALATED
+  assignedOwnerId       String?
+  assignedOwnerRole     String?
+  acknowledgedBy        String?
+  acknowledgedAt        DateTime?
+  isOverdue             Boolean   @default(false)
+  isEscalated           Boolean   @default(false)
+  escalationLevel       Int       @default(0)
+  slaDueAt              DateTime
+  resolutionSummary     String?
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  closedBy              String?
+  closedAt              DateTime?
+  closureVerificationJson String?
+  deduplicationKey      String    @unique
+  auditReference        String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  incidentEvents GovernanceIncidentEvent[]
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, gateKey])
+  @@index([hospitalId, severity])
+  @@map("governance_incidents")
+}
+
+model GovernanceIncidentEvent {
+  id          String             @id @default(uuid())
+  incidentId  String
+  incident    GovernanceIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  eventType   String             // CREATED | ACKNOWLEDGED | ASSIGNED | REASSIGNED | INVESTIGATION_STARTED | ESCALATED | REVALIDATION_REQUESTED | RESOLUTION_SUBMITTED | CLOSED | CLOSURE_BLOCKED
+  actorId     String
+  actorRole   String
+  detailsJson String?
+  createdAt   DateTime           @default(now())
+
+  @@index([incidentId, createdAt])
+  @@map("governance_incident_events")
+}
+
 
 
 
