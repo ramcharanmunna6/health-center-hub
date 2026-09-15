@@ -133,6 +133,7 @@ model Hospital {
   governanceSignoffs        GovernanceSignoff[]
   governanceDecisionIntegrityChecks GovernanceDecisionIntegrityCheck[]
   governanceReadinessSnapshots     GovernanceReadinessSnapshot[]
+  governanceDecisionLedgerEntries  GovernanceDecisionLedgerEntry[]
 
   @@map("hospitals")
 }
@@ -1349,6 +1350,39 @@ model GovernanceReadinessSnapshot {
   @@index([hospitalId, readinessState])
   @@map("governance_readiness_snapshots")
 }
+
+model GovernanceDecisionLedgerEntry {
+  id                   String    @id @default(uuid())
+  hospitalId           String
+  hospital             Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey              String    // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY
+  currentStatus        String    @default("NOT_STARTED") // NOT_STARTED | IN_REVIEW | EVIDENCE_QUERY | READY_FOR_DECISION | APPROVED | REJECTED | REQUIRES_REVALIDATION
+  reviewId             String?
+  packageId            String?
+  reviewerId           String?
+  reviewerRole         String?
+  decision             String?   // APPROVE | REJECT | REQUEST_MORE_EVIDENCE
+  decisionTimestamp    DateTime?
+  checksumResult       String    @default("VALID") // VALID | TAMPERED | UNVERIFIED
+  freshnessStatus      String    @default("FRESH") // FRESH | EXPIRING | EXPIRED
+  expiryDate           DateTime?
+  revalidationStatus   String    @default("CURRENT") // CURRENT | REQUIRES_REVALIDATION | REVALIDATED
+  findingCount         Int       @default(0)
+  evidenceRequestCount Int       @default(0)
+  decisionRationale    String?
+  provenanceValid      Boolean   @default(true)
+  conflictDetected     Boolean   @default(false)
+  conflictDetails      String?
+  ledgerVersion        Int       @default(1)
+  auditReference       String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([hospitalId, gateKey])
+  @@index([hospitalId, currentStatus])
+  @@map("governance_decision_ledger_entries")
+}
+
 
 
 

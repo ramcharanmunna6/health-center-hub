@@ -241,5 +241,22 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M34 Security & Decision Integrity Test Suite (40 tests passing 100%)
 - [x] Complete Documentation (`docs/m34-governance-decision-integrity.md`)
 
+---
+
+## 🚩 Milestone 35: Controlled Governance Approval Evidence Ledger & Multi-Gate Decision Coordination (COMPLETED & VERIFIED)
+- [x] Prisma Model `GovernanceDecisionLedgerEntry` for Supabase PostgreSQL
+- [x] Coordinated 5-Gate Governance Approval Evidence Ledger Service (`GovernanceApprovalLedgerService`)
+- [x] Independent Gate Decision Provenance & Gate-Specific RBAC Enforcement (`EXECUTIVE_SPONSOR`, `LEGAL_DSA_DPA`, `DPO_PRIVACY`, `CLINICAL_GOVERNANCE`, `DBA_BACKUP_RECOVERY`)
+- [x] 9-Step Evidence-to-Decision Traceability Engine (`getGateTraceability`)
+- [x] Multi-Gate Decision Conflict Detection Engine (`detectDecisionConflicts`)
+- [x] Dynamic Evidence Expiry & Server-Side Gate Revalidation (`revalidateGateLedger`)
+- [x] Multi-Gate Readiness Evaluator (`GATES_INCOMPLETE`, `EVIDENCE_INCOMPLETE`, `REQUIRES_REVALIDATION`, `READY_FOR_HUMAN_ACTIVATION_REVIEW`)
+- [x] Administrative AI Ledger Summary Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_GOVERNANCE_LEDGER`, `SHOW_ALL_GATE_STATUS`, `SHOW_GATE_READINESS`, `SHOW_REVALIDATION_REQUIRED`, `SHOW_GOVERNANCE_CONFLICTS`)
+- [x] Integrated Governance Approval Evidence Ledger UI (`GovernanceApprovalLedgerWorkbench.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M35 Security & Ledger Coordination Test Suite (40 tests passing 100%, 1,507 full tests passing)
+- [x] Complete Documentation (`docs/m35-governance-approval-ledger.md`)
+
+
 
 

@@ -8,6 +8,8 @@ import { GovernanceReviewService } from './governance-review.service';
 import { GovernanceReviewController } from './governance-review.controller';
 import { GovernanceDecisionIntegrityService } from './governance-decision-integrity.service';
 import { GovernanceDecisionIntegrityController } from './governance-decision-integrity.controller';
+import { GovernanceApprovalLedgerService } from './governance-approval-ledger.service';
+import { GovernanceApprovalLedgerController } from './governance-approval-ledger.controller';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Module({
@@ -21,15 +23,18 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
   controllers: [
     GovernanceReviewController,
     GovernanceDecisionIntegrityController,
+    GovernanceApprovalLedgerController,
   ],
   providers: [
     GovernanceReviewService,
     GovernanceDecisionIntegrityService,
+    GovernanceApprovalLedgerService,
     EnvironmentSafetyService,
   ],
   exports: [
     GovernanceReviewService,
     GovernanceDecisionIntegrityService,
+    GovernanceApprovalLedgerService,
   ],
 })
 export class GovernanceReviewModule {}
