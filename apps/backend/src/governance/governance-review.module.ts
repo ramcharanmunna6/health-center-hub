@@ -14,6 +14,8 @@ import { GovernanceEvidenceRevalidationService } from './governance-evidence-rev
 import { GovernanceEvidenceRevalidationController } from './governance-evidence-revalidation.controller';
 import { GovernanceIncidentResponseService } from './governance-incident-response.service';
 import { GovernanceIncidentResponseController } from './governance-incident-response.controller';
+import { GovernanceRiskIntelligenceService } from './governance-risk-intelligence.service';
+import { GovernanceRiskIntelligenceController } from './governance-risk-intelligence.controller';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Module({
@@ -30,6 +32,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceApprovalLedgerController,
     GovernanceEvidenceRevalidationController,
     GovernanceIncidentResponseController,
+    GovernanceRiskIntelligenceController,
   ],
   providers: [
     GovernanceReviewService,
@@ -37,6 +40,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceApprovalLedgerService,
     GovernanceEvidenceRevalidationService,
     GovernanceIncidentResponseService,
+    GovernanceRiskIntelligenceService,
     EnvironmentSafetyService,
   ],
   exports: [
@@ -45,6 +49,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceApprovalLedgerService,
     GovernanceEvidenceRevalidationService,
     GovernanceIncidentResponseService,
+    GovernanceRiskIntelligenceService,
   ],
 })
 export class GovernanceReviewModule {}
