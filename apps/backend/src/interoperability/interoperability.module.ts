@@ -30,12 +30,14 @@ import { GovernanceController } from './governance.controller';
 import { VitalsService } from './integrations/vitals.service';
 import { VitalsController } from './vitals.controller';
 import { SsrfValidatorService } from '../alerting/security/ssrf-validator.service';
+import { EnvironmentSafetyService } from '../common/environment-safety.service';
+import { AiModule } from '../ai/ai.module';
 
 /**
  * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 / M25 / M26 Interoperability & Pilot Execution Readiness Module
  */
 @Module({
-  imports: [PrismaModule, AuditModule, FhirModule],
+  imports: [PrismaModule, AuditModule, FhirModule, AiModule],
   controllers: [InteroperabilityController, GovernanceController, VitalsController],
   providers: [
     InteroperabilityService,
@@ -62,6 +64,7 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     SimulatedHospitalAdapter,
     FhirR4Adapter,
     IdentityMatcherService,
+    EnvironmentSafetyService,
   ],
   exports: [
     InteroperabilityService,
@@ -88,6 +91,7 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     FhirR4Adapter,
     FhirModule,
     IdentityMatcherService,
+    EnvironmentSafetyService,
   ],
 })
 export class InteroperabilityModule {}

@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { GovernanceIncidentResponseService } from './governance-incident-response.service';
 
-@Controller('api/v1/governance-incidents')
+@Controller('v1/governance-incidents')
 export class GovernanceIncidentResponseController {
   constructor(
     private readonly incidentService: GovernanceIncidentResponseService,

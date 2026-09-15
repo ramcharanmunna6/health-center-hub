@@ -11,6 +11,7 @@ import { FhirImportService } from './fhir-import.service';
 import { FhirExportService } from './fhir-export.service';
 import { DemoFhirImportAdapter } from '../adapters/fhir-import.adapter';
 import { DemoFhirExportAdapter } from '../adapters/fhir-export.adapter';
+import { IdentityMatcherService } from '../identity/identity-matcher.service';
 
 /**
  * Dedicated FHIR Module for Health Center Hub Interoperability
@@ -28,6 +29,7 @@ import { DemoFhirExportAdapter } from '../adapters/fhir-export.adapter';
     FhirExportService,
     DemoFhirImportAdapter,
     DemoFhirExportAdapter,
+    IdentityMatcherService,
   ],
   exports: [
     FhirVersionService,
@@ -40,6 +42,7 @@ import { DemoFhirExportAdapter } from '../adapters/fhir-export.adapter';
     FhirExportService,
     DemoFhirImportAdapter,
     DemoFhirExportAdapter,
+    IdentityMatcherService,
   ],
 })
 export class FhirModule {}

@@ -19,10 +19,9 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { ConsentModule } from '../consent/consent.module';
 import { CaregiversModule } from '../caregivers/caregivers.module';
-import { AiModule } from '../ai/ai.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, ConsentModule, CaregiversModule, AiModule],
+  imports: [PrismaModule, AuditModule, ConsentModule, CaregiversModule],
   controllers: [
     ClinicalController,
     CdsSafetyController,

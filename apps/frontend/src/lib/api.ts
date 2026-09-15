@@ -12,10 +12,17 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch (err: any) {
+    throw new Error(
+      `Unable to reach the Health Center Hub API at ${API_BASE_URL}. Please verify that the backend service is running.`,
+    );
+  }
 
   const data = await response.json().catch(() => ({}));
 
