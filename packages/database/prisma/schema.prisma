@@ -62,6 +62,10 @@ model Patient {
   medicationAdherenceLogs   MedicationAdherenceLog[]
   clinicalAdverseEvents     ClinicalAdverseEvent[]
   cdsAlertLogs              CdsAlertLog[]
+  clinicalConsultations     ClinicalConsultation[]
+  clinicalNoteDrafts        ClinicalNoteDraft[]
+  carePlans                 CarePlan[]
+  carePlanTasks             CarePlanTask[]
 
   @@map("patients")
 }
@@ -109,6 +113,10 @@ model Hospital {
   clinicalAdverseEvents     ClinicalAdverseEvent[]
   drugVitalInteractionRules DrugVitalInteractionRule[]
   cdsAlertLogs              CdsAlertLog[]
+  clinicalConsultations     ClinicalConsultation[]
+  clinicalNoteDrafts        ClinicalNoteDraft[]
+  carePlans                 CarePlan[]
+  carePlanTasks             CarePlanTask[]
 
   @@map("hospitals")
 }
@@ -938,6 +946,105 @@ model CdsAlertLog {
   @@index([patientId, alertType])
   @@index([hospitalId, acknowledged])
   @@map("cds_alert_logs")
+}
+
+model ClinicalConsultation {
+  id              String   @id @default(uuid())
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  clinicianUserId String
+  clinicianRole   String   @default("DOCTOR") // DOCTOR | HOSPITAL_STAFF
+  reasonForVisit  String
+  summaryText     String
+  isAiGenerated   Boolean  @default(true)
+  status          String   @default("DRAFT") // DRAFT | IN_PROGRESS | FINALIZED
+  finalizedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  notes           ClinicalNoteDraft[]
+
+  @@index([patientId, status])
+  @@index([hospitalId, clinicianUserId])
+  @@map("clinical_consultations")
+}
+
+model ClinicalNoteDraft {
+  id                    String               @id @default(uuid())
+  consultationId        String?
+  consultation          ClinicalConsultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patientId             String
+  patient               Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId            String
+  hospital              Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  authorUserId          String
+  chiefConcern          String
+  historyPresentIllness String?
+  medicationReview      String?
+  vitalSignsSummary     String?
+  assessmentDraft       String
+  planDraft             String
+  status                String               @default("AI_DRAFT") // AI_DRAFT | CLINICIAN_EDITED | APPROVED | REJECTED
+  approvedBy            String?
+  approvedAt            DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([patientId, status])
+  @@index([hospitalId, authorUserId])
+  @@map("clinical_note_drafts")
+}
+
+model CarePlan {
+  id           String         @id @default(uuid())
+  patientId    String
+  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId   String
+  hospital     Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  authorUserId String
+  title        String
+  description  String
+  status       String         @default("PROPOSED") // DRAFT | PROPOSED | ACTIVE | ON_HOLD | COMPLETED | CANCELLED
+  proposedByAi Boolean        @default(true)
+  approvedBy   String?
+  approvedAt   DateTime?
+  reviewDate   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  tasks        CarePlanTask[]
+
+  @@index([patientId, status])
+  @@index([hospitalId, status])
+  @@map("care_plans")
+}
+
+model CarePlanTask {
+  id              String   @id @default(uuid())
+  carePlanId      String
+  carePlan        CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  category        String   @default("MONITORING") // MONITORING | MEDICATION | LIFESTYLE | FOLLOW_UP | REFERRAL
+  priority        String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  responsibleRole String   @default("PATIENT") // PATIENT | CAREGIVER | NURSE | DOCTOR
+  dueDate         DateTime?
+  status          String   @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | OVERDUE | CANCELLED
+  completedAt     DateTime?
+  completedBy     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([carePlanId, status])
+  @@index([patientId, status])
+  @@index([dueDate])
+  @@map("care_plan_tasks")
 }
 
 

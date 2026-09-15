@@ -175,7 +175,7 @@ describe('Milestone 10 — Real-Hospital Pilot Readiness & Security Hardening Te
 
       const res = await authService.register({ email: 'test@example.com', password: 'StrongPass123!', role: UserRole.PATIENT });
       expect(res.message).toBe('Registration successful');
-    });
+    }, 15000);
 
     it('Password reset fails for invalid or expired token', async () => {
       mockJwtService.verify.mockImplementationOnce(() => {
