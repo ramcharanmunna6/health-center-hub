@@ -85,3 +85,43 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Hospital Operations Dashboard (`HospitalOperationsDashboard.tsx`) & Patient Queue Card (`PatientQueueCard.tsx`)
 - [x] Comprehensive Security Test Suite (31 new tests, 116 total tests passing 100%)
 
+---
+
+## 🚩 Milestone 11–14: Interoperability, Reliability, Observability & Alerting (COMPLETED & VERIFIED)
+- [x] FHIR R4 Foundation, Patient Identity Matching & External Consent Engine
+- [x] Infrastructure Reliability, Retries & Circuit Breakers
+- [x] System Observability, Telemetry & Pilot Monitoring
+- [x] Automated Alerting, Webhooks & Incident Response Pipeline
+
+---
+
+## 🚩 Milestone 15–19: Controlled Pilot Handover, Activation & First Patient Workflow (COMPLETED & VERIFIED)
+- [x] Operational Handover Master Index & Comprehensive Governance Package
+- [x] Controlled Pilot Execution Readiness & Synthetic Rehearsals
+- [x] Server-Side First-Patient Gate Evaluation Engine
+- [x] Governance Approval State Machine & Evidence Verification Standards
+- [x] First-Patient Enrollment Runbooks & Atomic Safety Checklist
+
+---
+
+## 🚩 Milestone 20–24: Operational Measurement, Evaluation, Staged Expansion & Controlled Operations (COMPLETED & VERIFIED)
+- [x] Operational Telemetry Measurement Framework & Operating Window Plan
+- [x] Executive Pilot Decision Framework & 5-Stage Controlled Expansion Protocol (LEVEL_0 to LEVEL_4)
+- [x] Pilot Continuation Readiness Evaluator & Zero-Data-Loss Closure Architecture
+- [x] Pre-Enrollment Safety Transaction & 10-Point Atomic Verification
+- [x] Controlled Pilot Operations & Daily Health Assessment Protocol (`HEALTHY`, `DEGRADED`, `BLOCKED`, `CRITICAL`)
+
+---
+
+## 🚩 Milestone 25: Governance Approval & Live Pilot Readiness Framework (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceGate` & `GovernanceEvidence` for Supabase PostgreSQL
+- [x] 5 Explicit Governance Gates (`EXECUTIVE_SPONSOR`, `LEGAL_DSA_DPA`, `DPO_PRIVACY`, `CLINICAL_GOVERNANCE`, `DBA_BACKUP_RECOVERY`) initialized to `NOT_VERIFIED`
+- [x] Safe Evidence Reference System & Dynamic Expiry Re-Evaluation
+- [x] Strict Human Approval Boundary (Software logic strictly prohibited from auto-approving gates; AI, Voice, Patients, Caregivers denied approval authority)
+- [x] Level 0 (`PILOT_ACTIVATION_BLOCKED`) vs `LEVEL_1_ELIGIBLE` vs Level 1 (`CONTROLLED_LIVE_PILOT`) Semantics
+- [x] Atomic Double-Verification immediately prior to Level 1 activation (Race Condition Protection)
+- [x] Governance Panel UI Component (`M25GovernancePanel.tsx`) in Next.js Frontend Dashboard
+- [x] Comprehensive M25 Security & Live Pilot Readiness Test Suite (30 tests, 1,100 total tests passing 100%)
+- [x] Complete Documentation (`docs/m25-governance-approval-live-pilot-readiness.md`)
+
+

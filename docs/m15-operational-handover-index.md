@@ -151,12 +151,21 @@
 
 ---
 
-## 10. Recommended Operator Reading Sequence
+## 10. Milestone M25 Governance Approval & Live Pilot Readiness Documents
 
-1. Start with **[m24-pilot-operations-plan.md](file:///d:/hospital/docs/m24-pilot-operations-plan.md)** and **[m24-pilot-health-check.md](file:///d:/hospital/docs/m24-pilot-health-check.md)** to inspect operational window rules and daily health assessments.
-2. Review **[m24-evidence-package.md](file:///d:/hospital/docs/m24-evidence-package.md)** and **[m24-governance-recheck.md](file:///d:/hospital/docs/m24-governance-recheck.md)** for evidence labeling standards and auto-pause protocols.
-3. Review **[m24-safety-metrics.md](file:///d:/hospital/docs/m24-safety-metrics.md)** and **[m24-security-metrics.md](file:///d:/hospital/docs/m24-security-metrics.md)** for telemetry aggregation and PHI redaction rules.
-4. Review **[m24-test-report.md](file:///d:/hospital/docs/m24-test-report.md)** for full security and operations verification results.
+| Order | Document Name | Purpose & Contents | Recommended Audience |
+|---|---|---|---|
+| **84** | [m25-governance-approval-live-pilot-readiness.md](file:///d:/hospital/docs/m25-governance-approval-live-pilot-readiness.md) | M25 objective, 5 required governance gates, evidence model, Level 0 vs Level 1 semantics, activation procedure, RBAC, audit events, expiry/revalidation, and race condition protection. | Executive Sponsor / Compliance / Admin |
+
+---
+
+## 11. Recommended Operator Reading Sequence
+
+1. Start with **[m25-governance-approval-live-pilot-readiness.md](file:///d:/hospital/docs/m25-governance-approval-live-pilot-readiness.md)** to inspect the 5 governance gates, safe evidence standards, and Level 1 activation rules.
+2. Review **[m24-pilot-operations-plan.md](file:///d:/hospital/docs/m24-pilot-operations-plan.md)** and **[m24-pilot-health-check.md](file:///d:/hospital/docs/m24-pilot-health-check.md)** for operational window tracking and daily health assessment protocols.
+3. Review **[m24-evidence-package.md](file:///d:/hospital/docs/m24-evidence-package.md)** and **[m24-governance-recheck.md](file:///d:/hospital/docs/m24-governance-recheck.md)** for evidence labeling standards and auto-pause protocols.
+4. Review **[m21-controlled-expansion-plan.md](file:///d:/hospital/docs/m21-controlled-expansion-plan.md)** for the 5-stage cohort progression framework (LEVEL_0 through LEVEL_4).
+
 
 
 

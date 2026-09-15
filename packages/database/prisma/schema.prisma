@@ -58,6 +58,8 @@ model Patient {
   fhirImportRequests        FhirImportRequest[]
   fhirExportRequests        FhirExportRequest[]
   pilotEnrollments          PilotCohortEnrollment[]
+  patientVitals             PatientVital[]
+  medicationAdherenceLogs   MedicationAdherenceLog[]
 
   @@map("patients")
 }
@@ -97,6 +99,11 @@ model Hospital {
   pilotEnrollments          PilotCohortEnrollment[]
   incidents                 Incident[]
   webhookDestinations       WebhookDestination[]
+  governanceGates           GovernanceGate[]
+  governanceEvidence        GovernanceEvidence[]
+  patientVitals             PatientVital[]
+  vitalThresholdRules       VitalThresholdRule[]
+  medicationAdherenceLogs   MedicationAdherenceLog[]
 
   @@map("hospitals")
 }
@@ -750,6 +757,119 @@ model WebhookDeliveryLog {
   @@index([incidentId])
   @@map("webhook_delivery_logs")
 }
+
+model GovernanceGate {
+  id          String   @id @default(uuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey     String   // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY
+  name        String
+  category    String
+  status      String   @default("NOT_VERIFIED") // NOT_VERIFIED | SUBMITTED | UNDER_REVIEW | APPROVED | REJECTED | EXPIRED
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  approvedAt  DateTime?
+  reviewerRef String?
+  evidenceRef String?
+  expiresAt   DateTime?
+  safeNotes   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  evidences GovernanceEvidence[]
+
+  @@unique([hospitalId, gateKey])
+  @@index([hospitalId, status])
+  @@map("governance_gates")
+}
+
+model GovernanceEvidence {
+  id                 String         @id @default(uuid())
+  gateId             String
+  gate               GovernanceGate @relation(fields: [gateId], references: [id], onDelete: Cascade)
+  hospitalId         String
+  hospital           Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey            String
+  evidenceType       String         // DOCUMENT_REF | AUDIT_REF | FORMAL_SIGNOFF | TEST_LOG_REF | OTHER
+  submittedBy        String
+  submittedAt        DateTime       @default(now())
+  verificationStatus String         @default("PENDING") // PENDING | VERIFIED | REJECTED
+  verifiedBy         String?
+  verifiedAt         DateTime?
+  safeDescription    String
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([gateId])
+  @@index([hospitalId, verificationStatus])
+  @@map("governance_evidence")
+}
+
+model PatientVital {
+  id           String   @id @default(uuid())
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId   String
+  hospital     Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  type         String   // BLOOD_PRESSURE | HEART_RATE | BLOOD_GLUCOSE | SPO2 | TEMPERATURE | WEIGHT
+  valueNumeric Float?
+  valueText    String?  // e.g. "120/80"
+  unit         String
+  loincCode    String?  // e.g. "85354-9"
+  snomedCode   String?
+  recordedAt   DateTime @default(now())
+  recordedBy   String   @default("PATIENT") // PATIENT | DOCTOR | STAFF | DEVICE
+  recorderId   String?
+  status       String   @default("NORMAL") // NORMAL | WARNING | CRITICAL
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([patientId, type, recordedAt])
+  @@index([hospitalId, status])
+  @@index([recordedAt])
+  @@map("patient_vitals")
+}
+
+model VitalThresholdRule {
+  id           String   @id @default(uuid())
+  hospitalId   String
+  hospital     Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  vitalType    String   // BLOOD_PRESSURE | HEART_RATE | BLOOD_GLUCOSE | SPO2 | TEMPERATURE | WEIGHT
+  minNormal    Float?
+  maxNormal    Float?
+  minCritical  Float?
+  maxCritical  Float?
+  unit         String
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([hospitalId, vitalType])
+  @@map("vital_threshold_rules")
+}
+
+model MedicationAdherenceLog {
+  id             String    @id @default(uuid())
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId     String
+  hospital       Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  prescriptionId String?
+  medicationName String
+  scheduledTime  DateTime
+  takenAt        DateTime?
+  status         String    @default("TAKEN") // TAKEN | MISSED | SKIPPED
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([patientId, status])
+  @@index([hospitalId, status])
+  @@map("medication_adherence_logs")
+}
+
+
 
 
 

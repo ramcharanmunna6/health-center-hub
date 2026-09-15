@@ -25,14 +25,18 @@ import { PilotEvaluationService } from './integrations/pilot-evaluation.service'
 import { PilotDecisionService } from './integrations/pilot-decision.service';
 import { PilotContinuationService } from './integrations/pilot-continuation.service';
 import { PilotOperationsService } from './integrations/pilot-operations.service';
+import { GovernanceReadinessService } from './integrations/governance-readiness.service';
+import { GovernanceController } from './governance.controller';
+import { VitalsService } from './integrations/vitals.service';
+import { VitalsController } from './vitals.controller';
 import { SsrfValidatorService } from '../alerting/security/ssrf-validator.service';
 
 /**
- * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 Interoperability & Pilot Execution Readiness Module
+ * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 / M25 / M26 Interoperability & Pilot Execution Readiness Module
  */
 @Module({
   imports: [PrismaModule, AuditModule, FhirModule],
-  controllers: [InteroperabilityController],
+  controllers: [InteroperabilityController, GovernanceController, VitalsController],
   providers: [
     InteroperabilityService,
     IntegrationLifecycleService,
@@ -49,6 +53,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     PilotDecisionService,
     PilotContinuationService,
     PilotOperationsService,
+    GovernanceReadinessService,
+    VitalsService,
     SsrfValidatorService,
     AdapterRegistryService,
     NetworkSafetyService,
@@ -73,6 +79,8 @@ import { SsrfValidatorService } from '../alerting/security/ssrf-validator.servic
     PilotDecisionService,
     PilotContinuationService,
     PilotOperationsService,
+    GovernanceReadinessService,
+    VitalsService,
     AdapterRegistryService,
     NetworkSafetyService,
     DemoIntegrationAdapter,

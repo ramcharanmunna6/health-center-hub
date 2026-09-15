@@ -18,6 +18,9 @@ import {
   AlertOctagon,
 } from 'lucide-react';
 
+import { M25GovernancePanel } from './M25GovernancePanel';
+import { RpmVitalsPanel } from './RpmVitalsPanel';
+
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
   | 'CONTINUE_RECOMMENDED'
@@ -199,6 +202,12 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
   return (
     <div className="space-y-6 text-slate-100">
+      {/* M25 Governance Approval & Readiness Panel */}
+      <M25GovernancePanel hospitalId={hospitalId} />
+
+      {/* M26 Clinical RPM Vitals Telemetry Panel */}
+      <RpmVitalsPanel patientId="patient-demo-1" hospitalId={hospitalId} />
+
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
