@@ -29,6 +29,7 @@ import { AuditVerificationWorkbench } from './AuditVerificationWorkbench';
 import { ClinicalGovernanceReviewWorkbench } from './ClinicalGovernanceReviewWorkbench';
 import { GovernanceDecisionIntegrityWorkbench } from './GovernanceDecisionIntegrityWorkbench';
 import { GovernanceApprovalLedgerWorkbench } from './GovernanceApprovalLedgerWorkbench';
+import { GovernanceEvidenceRevalidationWorkbench } from './GovernanceEvidenceRevalidationWorkbench';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -243,6 +244,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M35 Controlled Governance Approval Evidence Ledger & Multi-Gate Decision Coordination */}
       <GovernanceApprovalLedgerWorkbench hospitalId={hospitalId} />
+
+      {/* M36 Governance Evidence Change Detection, Continuous Revalidation & Safety Freeze Engine */}
+      <GovernanceEvidenceRevalidationWorkbench hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

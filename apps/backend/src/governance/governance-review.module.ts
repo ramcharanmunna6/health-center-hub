@@ -10,6 +10,8 @@ import { GovernanceDecisionIntegrityService } from './governance-decision-integr
 import { GovernanceDecisionIntegrityController } from './governance-decision-integrity.controller';
 import { GovernanceApprovalLedgerService } from './governance-approval-ledger.service';
 import { GovernanceApprovalLedgerController } from './governance-approval-ledger.controller';
+import { GovernanceEvidenceRevalidationService } from './governance-evidence-revalidation.service';
+import { GovernanceEvidenceRevalidationController } from './governance-evidence-revalidation.controller';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Module({
@@ -24,17 +26,20 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceReviewController,
     GovernanceDecisionIntegrityController,
     GovernanceApprovalLedgerController,
+    GovernanceEvidenceRevalidationController,
   ],
   providers: [
     GovernanceReviewService,
     GovernanceDecisionIntegrityService,
     GovernanceApprovalLedgerService,
+    GovernanceEvidenceRevalidationService,
     EnvironmentSafetyService,
   ],
   exports: [
     GovernanceReviewService,
     GovernanceDecisionIntegrityService,
     GovernanceApprovalLedgerService,
+    GovernanceEvidenceRevalidationService,
   ],
 })
 export class GovernanceReviewModule {}

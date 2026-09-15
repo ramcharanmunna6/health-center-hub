@@ -257,6 +257,22 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M35 Security & Ledger Coordination Test Suite (40 tests passing 100%, 1,507 full tests passing)
 - [x] Complete Documentation (`docs/m35-governance-approval-ledger.md`)
 
+---
+
+## 🚩 Milestone 36: Governance Evidence Change Detection, Continuous Revalidation & Safety Freeze Engine (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceEvidenceChangeEvent`, `GovernanceSafetyFreeze`, and `GovernanceRevalidationRecord` for Supabase PostgreSQL
+- [x] Continuous Evidence Change Detection Service (`GovernanceEvidenceRevalidationService.detectEvidenceChanges`) for SHA-256 tampering, expiration, missing requests, and active findings
+- [x] Scoped Safety Freeze Engine (`evaluateSafetyFreeze`) for `CRITICAL` severity evidence invalidations
+- [x] Authorized Human Safety Freeze Release Workflow (`releaseSafetyFreeze`) requiring explicit human rationale
+- [x] Authorized Human Gate Revalidation Workflow (`revalidateGate`) with audit logging and change resolution
+- [x] Multi-Gate Readiness Impact Evaluator (`getReadinessImpact`)
+- [x] Administrative AI Evidence Revalidation Narrative (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_GOVERNANCE_CHANGES`, `SHOW_REVALIDATION_REQUIRED`, `SHOW_ACTIVE_SAFETY_FREEZES`, `SHOW_GATE_CHANGE_STATUS`, `SHOW_READINESS_IMPACT`)
+- [x] Integrated Governance Evidence Revalidation & Safety Freeze UI (`GovernanceEvidenceRevalidationWorkbench.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M36 Security & Change Detection Test Suite (45 tests passing 100%, 1,552 full tests passing)
+- [x] Complete Documentation (`docs/m36-governance-evidence-revalidation.md`)
+
+
 
 
 

@@ -134,6 +134,9 @@ model Hospital {
   governanceDecisionIntegrityChecks GovernanceDecisionIntegrityCheck[]
   governanceReadinessSnapshots     GovernanceReadinessSnapshot[]
   governanceDecisionLedgerEntries  GovernanceDecisionLedgerEntry[]
+  governanceEvidenceChangeEvents   GovernanceEvidenceChangeEvent[]
+  governanceSafetyFreezes          GovernanceSafetyFreeze[]
+  governanceRevalidationRecords    GovernanceRevalidationRecord[]
 
   @@map("hospitals")
 }
@@ -1382,6 +1385,72 @@ model GovernanceDecisionLedgerEntry {
   @@index([hospitalId, currentStatus])
   @@map("governance_decision_ledger_entries")
 }
+
+model GovernanceEvidenceChangeEvent {
+  id                String   @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey           String   // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY
+  packageId         String?
+  changeType        String   // CHECKSUM_CHANGED | EVIDENCE_UPDATED | EVIDENCE_REMOVED | EVIDENCE_UNAVAILABLE | EVIDENCE_EXPIRED | EVIDENCE_STALE | METADATA_CHANGED | PROVENANCE_MISMATCH | REVIEWER_AUTHORIZATION_CHANGED | GOVERNANCE_STATE_CHANGED | REQUIRED_EVIDENCE_MISSING | BLOCKING_FINDING_ACTIVE | REVALIDATION_REQUIRED
+  previousStateJson String?
+  currentStateJson String?
+  severity          String   @default("HIGH") // CRITICAL | HIGH | MEDIUM | LOW
+  status            String   @default("ACTIVE") // ACTIVE | RESOLVED | SUPPRESSED
+  detectedBy        String   @default("SYSTEM")
+  deduplicationKey  String   @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([hospitalId, gateKey])
+  @@index([hospitalId, severity])
+  @@map("governance_evidence_change_events")
+}
+
+model GovernanceSafetyFreeze {
+  id                String    @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  freezeScope       String    // GATE | HOSPITAL | PILOT_READINESS
+  affectedGateKey   String?
+  reason            String
+  severity          String    @default("CRITICAL") // CRITICAL | HIGH
+  isFrozen          Boolean   @default(true)
+  frozenBy          String    @default("SYSTEM")
+  frozenAt          DateTime  @default(now())
+  releasedBy        String?
+  releasedAt        DateTime?
+  releaseRationale  String?
+  auditReference    String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([hospitalId, isFrozen])
+  @@index([hospitalId, affectedGateKey])
+  @@map("governance_safety_freezes")
+}
+
+model GovernanceRevalidationRecord {
+  id                String    @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey           String
+  reviewId          String?
+  triggerEventId    String?
+  status            String    @default("REVALIDATION_REQUIRED") // REVALIDATION_REQUIRED | UNDER_REVALIDATION | REVALIDATED | REVALIDATION_FAILED
+  requestedBy       String
+  revalidatedBy     String?
+  revalidatedRole   String?
+  outcome           String?   // SUCCESS | FAILED | REJECTED
+  revalidationNotes String?
+  createdAt         DateTime  @default(now())
+  revalidatedAt     DateTime?
+
+  @@index([hospitalId, gateKey])
+  @@index([hospitalId, status])
+  @@map("governance_revalidation_records")
+}
+
 
 
 
