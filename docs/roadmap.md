@@ -151,4 +151,24 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M27 Security & CDS Test Suite (40 tests passing 100%)
 - [x] Complete Documentation (`docs/m27-cds-drug-vital-safety.md`)
 
+---
 
+## 🚩 Milestone 28: Clinical AI Consultation Co-Pilot & Dynamic Care Plan Orchestration Engine (COMPLETED & VERIFIED)
+- [x] Prisma Models `CarePlan`, `CarePlanTask`, `ClinicalNoteDraft`, `ReferralSynthesis` for Supabase PostgreSQL
+- [x] Multi-Disciplinary Dynamic Care Plan Engine with Automated Goal & Task Progression Tracking
+- [x] Consent-Bound Clinical AI Consultation Co-Pilot for Structuring SOAP Notes & Referral Syntheses
+- [x] Role-Based Access Control (`DOCTOR`, `HOSPITAL_STAFF` write; `PATIENT`, `CAREGIVER` scope-gated read-only)
+- [x] Care Plan UI Component (`CarePlanCopilotPanel.tsx`) in Next.js Frontend Dashboard
+- [x] Comprehensive M28 Security & Copilot Test Suite (40 tests, 1,222 total tests passing 100%)
+- [x] Complete Documentation (`docs/m28-clinical-ai-consultation-copilot-care-plan.md`)
+
+---
+
+## 🚩 Milestone 29: Clinical Quality Metrics, Population Health Analytics & Pilot Evaluation Dashboard (COMPLETED & VERIFIED)
+- [x] Aggregated Quality Metrics Engine (`QualityMetricsService`) for RPM adherence, CDS alert overrides, adverse event frequencies, care plan progress, and AI copilot reviews
+- [x] Small-Cohort Privacy Protection Engine ($N < 5$ count suppression with `'SUPPRESSED_PRIVACY_GUARD'`)
+- [x] Role-Gated Rest API Controller (`QualityMetricsController` under `/api/v1/quality-metrics`)
+- [x] Hospital Tenant Isolation & Date Window Bounding (`24H`, `7D`, `30D`, `90D`)
+- [x] Integrated Pilot Evaluation UI Component (`QualityMetricsDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M29 Security & Quality Metrics Test Suite (40 tests passing 100%)
+- [x] Complete Documentation (`docs/m29-clinical-quality-population-health-pilot-evaluation.md`)

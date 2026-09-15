@@ -4,9 +4,11 @@ import { DuplicateTestService } from './duplicate-test.service';
 import { CdsSafetyService } from './cds-safety.service';
 import { ClinicalCopilotService } from './clinical-copilot.service';
 import { CarePlanService } from './care-plan.service';
+import { QualityMetricsService } from './quality-metrics.service';
 import { ClinicalController } from './clinical.controller';
 import { CdsSafetyController } from './cds-safety.controller';
 import { ClinicalCopilotController } from './clinical-copilot.controller';
+import { QualityMetricsController } from './quality-metrics.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { ConsentModule } from '../consent/consent.module';
@@ -15,8 +17,8 @@ import { AiModule } from '../ai/ai.module';
 
 @Module({
   imports: [PrismaModule, AuditModule, ConsentModule, CaregiversModule, AiModule],
-  controllers: [ClinicalController, CdsSafetyController, ClinicalCopilotController],
-  providers: [MedicationSafetyService, DuplicateTestService, CdsSafetyService, ClinicalCopilotService, CarePlanService],
-  exports: [MedicationSafetyService, DuplicateTestService, CdsSafetyService, ClinicalCopilotService, CarePlanService],
+  controllers: [ClinicalController, CdsSafetyController, ClinicalCopilotController, QualityMetricsController],
+  providers: [MedicationSafetyService, DuplicateTestService, CdsSafetyService, ClinicalCopilotService, CarePlanService, QualityMetricsService],
+  exports: [MedicationSafetyService, DuplicateTestService, CdsSafetyService, ClinicalCopilotService, CarePlanService, QualityMetricsService],
 })
 export class ClinicalModule {}
