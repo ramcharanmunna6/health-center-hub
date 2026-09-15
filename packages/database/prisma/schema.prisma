@@ -66,6 +66,8 @@ model Patient {
   clinicalNoteDrafts        ClinicalNoteDraft[]
   carePlans                 CarePlan[]
   carePlanTasks             CarePlanTask[]
+  clinicalRiskAssessments   ClinicalRiskAssessment[]
+  clinicalEscalations       ClinicalEscalationProtocol[]
 
   @@map("patients")
 }
@@ -117,6 +119,8 @@ model Hospital {
   clinicalNoteDrafts        ClinicalNoteDraft[]
   carePlans                 CarePlan[]
   carePlanTasks             CarePlanTask[]
+  clinicalRiskAssessments   ClinicalRiskAssessment[]
+  clinicalEscalations       ClinicalEscalationProtocol[]
 
   @@map("hospitals")
 }
@@ -1047,9 +1051,54 @@ model CarePlanTask {
   @@map("care_plan_tasks")
 }
 
+model ClinicalRiskAssessment {
+  id                  String   @id @default(uuid())
+  patientId           String
+  patient             Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId          String
+  hospital            Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  evaluatedBy         String   @default("SYSTEM_ENGINE") // SYSTEM_ENGINE | DOCTOR | NURSE
+  news2Score          Int      @default(0) // National Early Warning Score (0-20)
+  mewsScore           Int      @default(0) // Modified Early Warning Score (0-14)
+  riskCategory        String   @default("LOW") // LOW | MEDIUM | HIGH | CRITICAL
+  contributingFactors String   // JSON string of trigger telemetry / CDS flags
+  recommendedAction   String   // Clinical triage recommendation
+  isEscalated         Boolean  @default(false)
+  escalatedAt         DateTime?
+  acknowledgedBy      String?
+  acknowledgedAt      DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
+  escalationProtocols ClinicalEscalationProtocol[]
 
+  @@index([patientId, riskCategory])
+  @@index([hospitalId, isEscalated])
+  @@map("clinical_risk_assessments")
+}
 
+model ClinicalEscalationProtocol {
+  id               String                  @id @default(uuid())
+  riskAssessmentId String?
+  riskAssessment   ClinicalRiskAssessment? @relation(fields: [riskAssessmentId], references: [id], onDelete: SetNull)
+  patientId        String
+  patient          Patient                 @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId       String
+  hospital         Hospital                @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  triggerReason    String
+  severity         String                  @default("HIGH") // MEDIUM | HIGH | CRITICAL
+  targetRole       String                  @default("DOCTOR") // DOCTOR | NURSE | HOSPITAL_STAFF
+  actionStatus     String                  @default("ACTIVE") // ACTIVE | ACKNOWLEDGED | IN_PROGRESS | RESOLVED | DISMISSED
+  actionNotes      String?
+  resolvedBy       String?
+  resolvedAt       DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([hospitalId, actionStatus])
+  @@index([patientId, severity])
+  @@map("clinical_escalation_protocols")
+}
 
 
 

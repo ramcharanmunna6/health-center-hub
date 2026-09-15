@@ -23,6 +23,7 @@ import { RpmVitalsPanel } from './RpmVitalsPanel';
 import { CdsSafetyPanel } from './CdsSafetyPanel';
 import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
 import { QualityMetricsDashboard } from './QualityMetricsDashboard';
+import { ClinicalRiskStratificationPanel } from './ClinicalRiskStratificationPanel';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -219,6 +220,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M29 Clinical Quality Metrics & Population Health Analytics Panel */}
       <QualityMetricsDashboard />
+
+      {/* M30 Clinical Risk Stratification & Deterioration Early Warning Panel */}
+      <ClinicalRiskStratificationPanel />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
