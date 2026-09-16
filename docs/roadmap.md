@@ -306,6 +306,28 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M38 Security & Analytics Test Suite (45 tests passing 100%, 1,642 full tests passing across 54 suites)
 - [x] Complete Documentation (`docs/m38-governance-risk-intelligence.md`)
 
+---
+
+## 🚩 Milestone 39: Governance Early-Warning, Preventive Safety Intelligence & Risk Trajectory Engine (COMPLETED & VERIFIED)
+- [x] Prisma Model `GovernanceEarlyWarning` for Supabase PostgreSQL
+- [x] Governance Early-Warning Service (`GovernanceEarlyWarningService`) evaluating 15 deterministic warning categories
+- [x] Evidence Expiry Warning Engine (>30d INFO, ≤30d WARNING, ≤7d HIGH, expired CRITICAL; returns `NO_EXPIRY_DATA` when missing)
+- [x] Evidence Freshness Degradation & Checksum Integrity Repetition Detectors
+- [x] Incident Rate Trend, Critical Incident Repetition (≥3), and Escalation Rate Warning Engines
+- [x] SLA Degradation & Overdue Incident Repetition Evaluators
+- [x] Safety Freeze Repetition & Duration Increasing Warnings (M36 authoritative)
+- [x] Revalidation Deadline & Revalidation Failure Repetition Tracking
+- [x] Deterministic Operational Risk Trajectory Engine (`IMPROVING`, `STABLE`, `WORSENING`, `INSUFFICIENT_DATA`)
+- [x] Advisory Risk Horizon Attention Windows (`NOW`, `7D`, `30D`)
+- [x] Human Acknowledgement Lifecycle (`ACTIVE` -> `ACKNOWLEDGED` -> `CLEARED`) with deduplication keys
+- [x] Server-Side RBAC Enforcement (Rejects `PATIENT` & `CAREGIVER` with 403 Forbidden) and Strict Tenant Isolation
+- [x] Executive AI Warning Summary Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_GOVERNANCE_EARLY_WARNINGS`, `SHOW_CRITICAL_EARLY_WARNINGS`, `SHOW_GATE_EARLY_WARNINGS`, `SHOW_RISK_TRAJECTORY`, `SHOW_EVIDENCE_EXPIRY_WARNINGS`, `SHOW_REVALIDATION_WARNINGS`, `SHOW_SLA_WARNINGS`, `SHOW_FREEZE_WARNINGS`)
+- [x] Integrated Governance Early-Warning Center Dashboard (`GovernanceEarlyWarningDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M39 Security & Early-Warning Test Suite (45 tests passing 100%, 1,687 full tests passing across 55 suites)
+- [x] Complete Documentation (`docs/m39-governance-early-warning.md`)
+
+
 
 
 

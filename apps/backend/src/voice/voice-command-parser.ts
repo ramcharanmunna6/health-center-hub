@@ -150,6 +150,32 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_EMERGENCY_PROFILE, confidence: 0.98 };
     }
 
+    // Governance Early Warnings Intent Matching (M39)
+    if (this.matchKeywords(lower, ['show governance early warnings', 'show early warnings', 'early warnings'])) {
+      return { intent: VoiceIntent.SHOW_GOVERNANCE_EARLY_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show critical early warnings', 'critical warnings'])) {
+      return { intent: VoiceIntent.SHOW_CRITICAL_EARLY_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate early warnings', 'gate warnings'])) {
+      return { intent: VoiceIntent.SHOW_GATE_EARLY_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show risk trajectory', 'risk trajectory'])) {
+      return { intent: VoiceIntent.SHOW_RISK_TRAJECTORY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence expiry warnings', 'expiry warnings'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_EXPIRY_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show revalidation warnings'])) {
+      return { intent: VoiceIntent.SHOW_REVALIDATION_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show sla warnings', 'sla degradation warnings'])) {
+      return { intent: VoiceIntent.SHOW_SLA_WARNINGS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show freeze warnings', 'safety freeze warnings'])) {
+      return { intent: VoiceIntent.SHOW_FREEZE_WARNINGS, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }

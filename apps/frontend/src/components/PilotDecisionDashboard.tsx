@@ -32,6 +32,7 @@ import { GovernanceApprovalLedgerWorkbench } from './GovernanceApprovalLedgerWor
 import { GovernanceEvidenceRevalidationWorkbench } from './GovernanceEvidenceRevalidationWorkbench';
 import { GovernanceIncidentExecutiveDashboard } from './GovernanceIncidentExecutiveDashboard';
 import { GovernanceRiskIntelligenceDashboard } from './GovernanceRiskIntelligenceDashboard';
+import { GovernanceEarlyWarningDashboard } from './GovernanceEarlyWarningDashboard';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -255,6 +256,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M38 Governance Incident Analytics, Safety Trends & Executive Risk Intelligence */}
       <GovernanceRiskIntelligenceDashboard hospitalId={hospitalId} />
+
+      {/* M39 Governance Early-Warning, Preventive Safety Intelligence & Risk Trajectory Engine */}
+      <GovernanceEarlyWarningDashboard hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

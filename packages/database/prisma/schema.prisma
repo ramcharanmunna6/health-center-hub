@@ -138,6 +138,7 @@ model Hospital {
   governanceSafetyFreezes          GovernanceSafetyFreeze[]
   governanceRevalidationRecords    GovernanceRevalidationRecord[]
   governanceIncidents              GovernanceIncident[]
+  governanceEarlyWarnings          GovernanceEarlyWarning[]
 
   @@map("hospitals")
 }
@@ -1501,6 +1502,40 @@ model GovernanceIncidentEvent {
 
   @@index([incidentId, createdAt])
   @@map("governance_incident_events")
+}
+
+model GovernanceEarlyWarning {
+  id                 String    @id @default(uuid())
+  hospitalId         String
+  hospital           Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  governanceGate     String    // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY | ALL
+  warningType        String    // EVIDENCE_EXPIRY_APPROACHING | EVIDENCE_FRESHNESS_DEGRADING | EVIDENCE_INTEGRITY_REPETITION | REVALIDATION_DEADLINE_APPROACHING | REVALIDATION_FAILURE_REPETITION | INCIDENT_RATE_INCREASING | CRITICAL_INCIDENT_REPETITION | ESCALATION_RATE_INCREASING | SLA_COMPLIANCE_DEGRADING | OVERDUE_INCIDENT_REPETITION | SAFETY_FREEZE_REPETITION | SAFETY_FREEZE_DURATION_INCREASING | GOVERNANCE_FINDING_REPETITION | GOVERNANCE_FRICTION_RECURRING | OPERATIONAL_RISK_WORSENING
+  severity           String    @default("WARNING") // INFO | WARNING | HIGH | CRITICAL
+  status             String    @default("ACTIVE") // ACTIVE | ACKNOWLEDGED | MITIGATION_RECOMMENDED | CLEARED | EXPIRED
+  sourceType         String    // M32_EVIDENCE | M33_FINDING | M34_READINESS | M35_LEDGER | M36_FREEZE | M36_REVALIDATION | M37_INCIDENT | M37_SLA | M38_TREND | M38_PATTERN
+  sourceReference    String?
+  metricValue        String?
+  thresholdValue     String?
+  trajectory         String    @default("STABLE") // IMPROVING | STABLE | WORSENING | INSUFFICIENT_DATA
+  riskHorizon        String    @default("30D") // NOW | 7D | 30D
+  recommendedAction  String
+  responsibleArea    String
+  deduplicationKey   String    @unique
+  firstDetectedAt    DateTime  @default(now())
+  lastDetectedAt     DateTime  @default(now())
+  expiresAt          DateTime?
+  acknowledgedAt     DateTime?
+  acknowledgedBy     String?
+  resolvedAt         DateTime?
+  clearedAt          DateTime?
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, governanceGate])
+  @@index([hospitalId, severity])
+  @@map("governance_early_warnings")
 }
 
 
