@@ -329,6 +329,23 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_IMPROVEMENT_LINEAGE, confidence: 0.95 };
     }
 
+    // Governance Decision Evidence Workspace & Human Review Console (M46)
+    if (this.matchKeywords(lower, ['show governance review', 'governance review workspace', 'human review console'])) {
+      return { intent: VoiceIntent.SHOW_GOVERNANCE_REVIEW, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show open governance issues', 'open governance issues', 'workspace findings'])) {
+      return { intent: VoiceIntent.SHOW_OPEN_GOVERNANCE_ISSUES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show review history', 'workspace review history'])) {
+      return { intent: VoiceIntent.SHOW_REVIEW_HISTORY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show audit timeline', 'governance audit timeline'])) {
+      return { intent: VoiceIntent.SHOW_AUDIT_TIMELINE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show review status', 'workspace review status'])) {
+      return { intent: VoiceIntent.SHOW_REVIEW_STATUS, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }

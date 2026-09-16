@@ -39,6 +39,7 @@ import { GovernanceContinuousImprovementPlanningDashboard } from './GovernanceCo
 import { GovernanceAssuranceDashboard } from './GovernanceAssuranceDashboard';
 import { GovernanceEvidenceReadinessDashboard } from './GovernanceEvidenceReadinessDashboard';
 import { GovernanceEvidenceTraceabilityDashboard } from './GovernanceEvidenceTraceabilityDashboard';
+import { GovernanceDecisionEvidenceWorkspace } from './GovernanceDecisionEvidenceWorkspace';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -283,6 +284,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M45 Governance Evidence Intelligence, Audit Trail Reconstruction & Explainable Assurance Graph Engine */}
       <GovernanceEvidenceTraceabilityDashboard hospitalId={hospitalId} />
+
+      {/* M46 Governance Decision Evidence Workspace & Human Review Console */}
+      <GovernanceDecisionEvidenceWorkspace hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

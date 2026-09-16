@@ -153,6 +153,8 @@ model Hospital {
   governanceEvidenceLifecycleRequests GovernanceEvidenceLifecycleRequest[]
   governanceEvidencePackages         GovernanceEvidencePackage[]
   governanceTraceGraphs              GovernanceTraceGraph[]
+  governanceReviewWorkspaces         GovernanceReviewWorkspace[]
+  governanceEvidenceReviewRequests   GovernanceEvidenceReviewRequest[]
 
   @@map("hospitals")
 }
@@ -2152,6 +2154,70 @@ model GovernanceTraceEdge {
   @@index([fromNodeId, toNodeId])
   @@map("governance_trace_edges")
 }
+
+model GovernanceReviewWorkspace {
+  id              String                           @id @default(uuid())
+  hospitalId      String
+  hospital        Hospital                         @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  reviewerId      String
+  reviewerRole    String                           @default("HOSPITAL_ADMIN")
+  subjectType     String                           // GATE | CONTROL | EVIDENCE | INCIDENT | CAPA | ASSURANCE | HOSPITAL
+  subjectId       String
+  status          String                           @default("OPEN") // OPEN | UNDER_REVIEW | READY_FOR_DECISION | COMPLETED | CLOSED
+  openedAt        DateTime                         @default(now())
+  lastViewedAt    DateTime                         @default(now())
+  closedAt        DateTime?
+  correlationId   String                           @default(uuid())
+  metadataJson    String?
+  createdAt       DateTime                         @default(now())
+  updatedAt       DateTime                         @updatedAt
+
+  events          GovernanceReviewWorkspaceEvent[]
+  evidenceRequests GovernanceEvidenceReviewRequest[]
+
+  @@index([hospitalId, subjectType, subjectId])
+  @@index([hospitalId, status])
+  @@map("governance_review_workspaces")
+}
+
+model GovernanceReviewWorkspaceEvent {
+  id          String                    @id @default(uuid())
+  workspaceId String
+  workspace   GovernanceReviewWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  eventType   String                    // WORKSPACE_OPENED | EVIDENCE_VIEWED | LINEAGE_VIEWED | AUDIT_VIEWED | GAP_REVIEWED | ISSUE_ACKNOWLEDGED | EVIDENCE_REQUESTED | REVIEW_NOTE_ADDED | DECISION_REDIRECTED | WORKSPACE_CLOSED
+  actorId     String
+  actorRole   String
+  detailsJson String?
+  createdAt   DateTime                  @default(now())
+
+  @@index([workspaceId, eventType])
+  @@map("governance_review_workspace_events")
+}
+
+model GovernanceEvidenceReviewRequest {
+  id                  String                     @id @default(uuid())
+  workspaceId         String?
+  workspace           GovernanceReviewWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  hospitalId          String
+  hospital            Hospital                   @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  subjectType         String
+  subjectId           String
+  requirementCategory String
+  rationale           String
+  requestedFromId     String?
+  requestedFromRole   String?
+  requestedById       String
+  requestedByRole     String
+  status              String                     @default("REQUESTED") // REQUESTED | ACKNOWLEDGED | SUBMITTED | UNDER_REVIEW | FULFILLED | CANCELLED
+  dueAt               DateTime
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([workspaceId])
+  @@map("governance_evidence_review_requests")
+}
+
 
 
 
