@@ -144,6 +144,11 @@ model Hospital {
   governanceImprovementOpportunities GovernanceImprovementOpportunity[]
   governanceImprovementPlans         GovernanceImprovementPlan[]
   governanceInstitutionalLessons     GovernanceInstitutionalLesson[]
+  governanceControls                 GovernanceControl[]
+  governanceControlAssessments       GovernanceControlAssessment[]
+  governanceAssuranceGaps            GovernanceAssuranceGap[]
+  governanceAssuranceReviews         GovernanceAssuranceReview[]
+  governanceControlReviews           GovernanceControlReview[]
 
   @@map("hospitals")
 }
@@ -1802,6 +1807,144 @@ model GovernanceInstitutionalLesson {
   @@index([hospitalId, governanceGate])
   @@map("governance_institutional_lessons")
 }
+
+model GovernanceControl {
+  id                 String                       @id @default(uuid())
+  hospitalId         String
+  hospital           Hospital                     @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  code               String                       // e.g., CTL-SAFE-01, CTL-GOV-01
+  name               String
+  description        String
+  category           String                       // SAFETY | INTEROPERABILITY | CLINICAL | OPERATIONAL | GOVERNANCE | PRIVACY | SECURITY | BACKUP_RECOVERY | EVIDENCE_MANAGEMENT | INCIDENT_MANAGEMENT | CAPA | ACCESS_CONTROL | AUDIT | MONITORING | TRAINING | CHANGE_MANAGEMENT
+  owner              String?                      // User or Role
+  gate               String                       @default("ALL") // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY | ALL
+  status             String                       @default("ACTIVE") // ACTIVE | INACTIVE | DEPRECATED
+  criticality        String                       @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  targetMaturity     String                       @default("LEVEL_3_MONITORED") // LEVEL_0_UNDEFINED | LEVEL_1_DEFINED | LEVEL_2_IMPLEMENTED | LEVEL_3_MONITORED | LEVEL_4_VALIDATED | LEVEL_5_SUSTAINED
+  currentMaturity    String                       @default("LEVEL_1_DEFINED") // LEVEL_0_UNDEFINED | LEVEL_1_DEFINED | LEVEL_2_IMPLEMENTED | LEVEL_3_MONITORED | LEVEL_4_VALIDATED | LEVEL_5_SUSTAINED
+  currentHealth      String                       @default("HEALTHY") // HEALTHY | ATTENTION_REQUIRED | DEGRADED | FAILED | NOT_ASSESSED | INSUFFICIENT_EVIDENCE
+  evidenceFreshness  String                       @default("CURRENT") // CURRENT | DUE_SOON | EXPIRED | MISSING | NOT_APPLICABLE
+  reviewIntervalDays Int                          @default(30)
+  lastReviewedAt     DateTime?
+  nextReviewAt       DateTime?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+
+  evidences          GovernanceControlEvidence[]
+  assessments        GovernanceControlAssessment[]
+  gaps               GovernanceAssuranceGap[]
+  reviews            GovernanceControlReview[]
+
+  @@unique([hospitalId, code])
+  @@index([hospitalId, currentHealth])
+  @@index([hospitalId, gate])
+  @@index([hospitalId, category])
+  @@map("governance_controls")
+}
+
+model GovernanceControlEvidence {
+  id              String            @id @default(uuid())
+  controlId       String
+  control         GovernanceControl @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  sourceType      String            // M32_EVIDENCE_PACKAGE | M36_EVIDENCE_EVENT | M37_INCIDENT | M38_RISK_TREND | M39_EARLY_WARNING | M40_CAPA | M41_EFFECTIVENESS | M42_VALIDATION | M42_IMPROVEMENT_PLAN | MANUAL_EVIDENCE
+  sourceReference String
+  description     String
+  verifiedAt      DateTime          @default(now())
+  expiresAt       DateTime?
+  freshnessStatus String            @default("CURRENT") // CURRENT | DUE_SOON | EXPIRED
+  verifiedBy      String
+  verifiedRole    String
+  createdAt       DateTime          @default(now())
+
+  @@index([controlId, freshnessStatus])
+  @@map("governance_control_evidences")
+}
+
+model GovernanceControlAssessment {
+  id               String            @id @default(uuid())
+  controlId        String
+  control          GovernanceControl @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  hospitalId       String
+  hospital         Hospital          @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  assessedMaturity String            // LEVEL_0_UNDEFINED | LEVEL_1_DEFINED | LEVEL_2_IMPLEMENTED | LEVEL_3_MONITORED | LEVEL_4_VALIDATED | LEVEL_5_SUSTAINED
+  assessedHealth   String            // HEALTHY | ATTENTION_REQUIRED | DEGRADED | FAILED | NOT_ASSESSED | INSUFFICIENT_EVIDENCE
+  evidenceCount    Int               @default(0)
+  openGapCount     Int               @default(0)
+  rationale        String
+  assessedBy       String            @default("SYSTEM_DETERMINISTIC")
+  assessedAt       DateTime          @default(now())
+
+  @@index([controlId, assessedAt])
+  @@index([hospitalId, assessedHealth])
+  @@map("governance_control_assessments")
+}
+
+model GovernanceAssuranceGap {
+  id               String                    @id @default(uuid())
+  controlId        String
+  control          GovernanceControl         @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  hospitalId       String
+  hospital         Hospital                  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gate             String                    @default("ALL")
+  category         String                    // MISSING_EVIDENCE | STALE_EVIDENCE | OVERDUE_REVIEW | CONTROL_FAILURE | RECURRING_CONTROL_FAILURE | INEFFECTIVE_CAPA | FAILED_VALIDATION | OPEN_FINDING | ACTIVE_SAFETY_FREEZE | REVALIDATION_FAILURE | INSUFFICIENT_ASSURANCE
+  severity         String                    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  title            String
+  reason           String
+  sourceType       String
+  sourceReference  String?
+  status           String                    @default("DETECTED") // DETECTED | ACKNOWLEDGED | ASSIGNED | REMEDIATION_PLANNED | EVIDENCE_PENDING | UNDER_REVIEW | RESOLVED | CLOSED
+  deduplicationKey String                    @unique
+  assignedTo       String?
+  assignedRole     String?
+  acknowledgedAt   DateTime?
+  acknowledgedBy   String?
+  resolvedAt       DateTime?
+  resolvedBy       String?
+  resolutionNotes String?
+  detectedAt       DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  reviews          GovernanceAssuranceReview[]
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, severity])
+  @@index([controlId, status])
+  @@map("governance_assurance_gaps")
+}
+
+model GovernanceAssuranceReview {
+  id          String                 @id @default(uuid())
+  gapId       String
+  gap         GovernanceAssuranceGap @relation(fields: [gapId], references: [id], onDelete: Cascade)
+  hospitalId  String
+  hospital    Hospital               @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  decision    String                 // CONFIRM_HEALTHY | CONFIRM_ATTENTION_REQUIRED | CONFIRM_DEGRADED | CONFIRM_FAILED | REQUEST_MORE_EVIDENCE | REQUEST_REASSESSMENT
+  rationale   String
+  reviewerId  String
+  reviewerRole String
+  reviewedAt  DateTime               @default(now())
+
+  @@index([gapId, reviewedAt])
+  @@map("governance_assurance_reviews")
+}
+
+model GovernanceControlReview {
+  id               String            @id @default(uuid())
+  controlId        String
+  control          GovernanceControl @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  hospitalId       String
+  hospital         Hospital          @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  reviewDecision   String            // CONFIRM_HEALTHY | CONFIRM_ATTENTION_REQUIRED | CONFIRM_DEGRADED | CONFIRM_FAILED | UPDATE_MATURITY | REQUEST_EVIDENCE
+  assignedMaturity String?
+  notes            String
+  reviewerId       String
+  reviewerRole     String
+  reviewedAt       DateTime          @default(now())
+
+  @@index([controlId, reviewedAt])
+  @@map("governance_control_reviews")
+}
+
 
 
 

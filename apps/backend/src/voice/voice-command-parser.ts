@@ -242,6 +242,35 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_SYSTEMIC_REVIEW, confidence: 0.95 };
     }
 
+    // Governance Assurance, Control Maturity & Continuous Compliance Monitoring (M43)
+    if (this.matchKeywords(lower, ['show assurance overview', 'governance assurance overview', 'assurance dashboard'])) {
+      return { intent: VoiceIntent.SHOW_ASSURANCE_OVERVIEW, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show control health', 'governance control health'])) {
+      return { intent: VoiceIntent.SHOW_CONTROL_HEALTH, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show control maturity', 'governance control maturity'])) {
+      return { intent: VoiceIntent.SHOW_CONTROL_MATURITY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show assurance gaps', 'open assurance gaps'])) {
+      return { intent: VoiceIntent.SHOW_ASSURANCE_GAPS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence freshness', 'control evidence freshness'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_FRESHNESS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate assurance', 'five gate assurance matrix'])) {
+      return { intent: VoiceIntent.SHOW_GATE_ASSURANCE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show assurance trends', 'compliance monitoring trends'])) {
+      return { intent: VoiceIntent.SHOW_ASSURANCE_TRENDS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show failed controls', 'failing controls'])) {
+      return { intent: VoiceIntent.SHOW_FAILED_CONTROLS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show overdue reviews', 'overdue control reviews'])) {
+      return { intent: VoiceIntent.SHOW_OVERDUE_REVIEWS, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }
