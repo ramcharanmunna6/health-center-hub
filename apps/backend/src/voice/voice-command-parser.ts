@@ -271,6 +271,35 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_OVERDUE_REVIEWS, confidence: 0.95 };
     }
 
+    // Governance Evidence Lifecycle, Collection & Audit Readiness (M44)
+    if (this.matchKeywords(lower, ['show evidence overview', 'evidence readiness overview', 'evidence summary'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_OVERVIEW, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence gaps', 'missing evidence gaps'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_GAPS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence requests', 'open evidence requests'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_REQUESTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show expired evidence', 'stale evidence items'])) {
+      return { intent: VoiceIntent.SHOW_EXPIRED_EVIDENCE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show control evidence', 'evidence for control'])) {
+      return { intent: VoiceIntent.SHOW_CONTROL_EVIDENCE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate evidence', 'five gate evidence matrix'])) {
+      return { intent: VoiceIntent.SHOW_GATE_EVIDENCE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show audit packages', 'audit ready packages'])) {
+      return { intent: VoiceIntent.SHOW_AUDIT_PACKAGES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence readiness', 'audit readiness assessment'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_READINESS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show integrity failures', 'checksum integrity failures'])) {
+      return { intent: VoiceIntent.SHOW_INTEGRITY_FAILURES, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }
