@@ -155,6 +155,7 @@ model Hospital {
   governanceTraceGraphs              GovernanceTraceGraph[]
   governanceReviewWorkspaces         GovernanceReviewWorkspace[]
   governanceEvidenceReviewRequests   GovernanceEvidenceReviewRequest[]
+  governanceDecisionExecutionContexts GovernanceDecisionExecutionContext[]
 
   @@map("hospitals")
 }
@@ -2217,6 +2218,59 @@ model GovernanceEvidenceReviewRequest {
   @@index([workspaceId])
   @@map("governance_evidence_review_requests")
 }
+
+model GovernanceDecisionExecutionContext {
+  id                        String                              @id @default(uuid())
+  hospitalId                String
+  hospital                  Hospital                            @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  gateKey                   String                              // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY | ALL
+  reviewerId                String
+  reviewerRole              String                              @default("HOSPITAL_ADMIN")
+  workspaceId               String?
+  idempotencyKey            String                              @unique
+  status                    String                              @default("PRECHECK") // PRECHECK | READY_FOR_HUMAN_DECISION | DECISION_SUBMITTED | DECISION_REVALIDATED | DECISION_RECORDED | BLOCKED | STALE | CONFLICT | COMPLETED
+  precheckResult            String                              @default("NOT_VERIFIED") // PASS | FAIL | BLOCKED | STALE | NOT_VERIFIED
+  reasonCodesJson           String?
+  preconditionsSnapshotJson String?
+  executionResultJson       String?
+  stateHash                 String
+  correlationId             String                              @default(uuid())
+  createdAt                 DateTime                            @default(now())
+  updatedAt                 DateTime                            @updatedAt
+
+  executionRecords          GovernanceDecisionExecutionRecord[]
+
+  @@index([hospitalId, gateKey])
+  @@index([hospitalId, status])
+  @@map("governance_decision_execution_contexts")
+}
+
+model GovernanceDecisionExecutionRecord {
+  id              String                             @id @default(uuid())
+  contextId       String
+  context         GovernanceDecisionExecutionContext @relation(fields: [contextId], references: [id], onDelete: Cascade)
+  hospitalId      String
+  gateKey         String
+  reviewerId      String
+  reviewerRole    String
+  decisionType    String                             // APPROVE | REJECT | REQUEST_CHANGES
+  m25StateBefore  String
+  m25StateAfter   String
+  m33DecisionId   String?
+  m34IntegrityId  String?
+  m35LedgerId     String?
+  m36FreezeId     String?
+  m45TraceId      String?
+  m46WorkspaceId  String?
+  executionStatus String                             @default("COMPLETED") // COMPLETED | FAILED | REJECTED_STALE | REJECTED_CONFLICT
+  correlationId   String
+  createdAt       DateTime                           @default(now())
+
+  @@index([contextId])
+  @@index([hospitalId, gateKey])
+  @@map("governance_decision_execution_records")
+}
+
 
 
 

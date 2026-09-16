@@ -346,6 +346,23 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_REVIEW_STATUS, confidence: 0.95 };
     }
 
+    // Controlled Governance Decision Execution, Decision Integrity & Activation Readiness Orchestration (M47)
+    if (this.matchKeywords(lower, ['show decision status', 'governance decision status'])) {
+      return { intent: VoiceIntent.SHOW_DECISION_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show decision preconditions', 'decision checklist', 'execution prechecks'])) {
+      return { intent: VoiceIntent.SHOW_DECISION_PRECONDITIONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show decision evidence', 'decision evidence chain'])) {
+      return { intent: VoiceIntent.SHOW_DECISION_EVIDENCE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show decision audit', 'decision audit trail'])) {
+      return { intent: VoiceIntent.SHOW_DECISION_AUDIT, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show readiness status', 'activation readiness status'])) {
+      return { intent: VoiceIntent.SHOW_READINESS_STATUS, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }

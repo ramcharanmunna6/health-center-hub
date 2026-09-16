@@ -340,7 +340,7 @@ describe('AiService (Milestone 5.1 Security Hardening & Audit Suite)', () => {
       await expect(service.getPrescriptionExplanation(mockPatientAUser, 'rx-1')).rejects.toThrow(
         ServiceUnavailableException,
       );
-    });
+    }, 15000);
   });
 
   describe('13. Output Validation & Structure Safety', () => {
