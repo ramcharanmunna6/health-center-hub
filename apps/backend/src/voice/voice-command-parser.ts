@@ -300,6 +300,35 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_INTEGRITY_FAILURES, confidence: 0.95 };
     }
 
+    // Governance Evidence Intelligence & Traceability Graph (M45)
+    if (this.matchKeywords(lower, ['show governance trace', 'traceability graph', 'governance intelligence'])) {
+      return { intent: VoiceIntent.SHOW_GOVERNANCE_TRACE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate trace', 'gate traceability'])) {
+      return { intent: VoiceIntent.SHOW_GATE_TRACE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show control trace', 'control traceability'])) {
+      return { intent: VoiceIntent.SHOW_CONTROL_TRACE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show evidence lineage', 'evidence version lineage'])) {
+      return { intent: VoiceIntent.SHOW_EVIDENCE_LINEAGE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show audit trail', 'reconstruct audit trail'])) {
+      return { intent: VoiceIntent.SHOW_AUDIT_TRAIL, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show broken traceability', 'broken links report'])) {
+      return { intent: VoiceIntent.SHOW_BROKEN_TRACEABILITY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show assurance explanation', 'explain assurance state'])) {
+      return { intent: VoiceIntent.SHOW_ASSURANCE_EXPLANATION, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show capa lineage', 'capa traceability chain'])) {
+      return { intent: VoiceIntent.SHOW_CAPA_LINEAGE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show improvement lineage', 'improvement plan lineage'])) {
+      return { intent: VoiceIntent.SHOW_IMPROVEMENT_LINEAGE, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }

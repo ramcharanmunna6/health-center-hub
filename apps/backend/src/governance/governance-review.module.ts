@@ -28,6 +28,8 @@ import { GovernanceAssuranceService } from './governance-assurance.service';
 import { GovernanceAssuranceController } from './governance-assurance.controller';
 import { GovernanceEvidenceLifecycleService } from './governance-evidence-lifecycle.service';
 import { GovernanceEvidenceLifecycleController } from './governance-evidence-lifecycle.controller';
+import { GovernanceTraceGraphService } from './governance-trace-graph.service';
+import { GovernanceTraceGraphController } from './governance-trace-graph.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
@@ -53,6 +55,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceImprovementController,
     GovernanceAssuranceController,
     GovernanceEvidenceLifecycleController,
+    GovernanceTraceGraphController,
   ],
   providers: [
     GovernanceReviewService,
@@ -67,6 +70,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceImprovementService,
     GovernanceAssuranceService,
     GovernanceEvidenceLifecycleService,
+    GovernanceTraceGraphService,
     EnvironmentSafetyService,
   ],
   exports: [
@@ -82,6 +86,8 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceImprovementService,
     GovernanceAssuranceService,
     GovernanceEvidenceLifecycleService,
+    GovernanceTraceGraphService,
   ],
 })
 export class GovernanceReviewModule {}
+

@@ -152,6 +152,7 @@ model Hospital {
   governanceEvidenceItems            GovernanceEvidenceItem[]
   governanceEvidenceLifecycleRequests GovernanceEvidenceLifecycleRequest[]
   governanceEvidencePackages         GovernanceEvidencePackage[]
+  governanceTraceGraphs              GovernanceTraceGraph[]
 
   @@map("hospitals")
 }
@@ -2086,6 +2087,72 @@ model GovernanceEvidencePackageItem {
   @@unique([packageId, evidenceId])
   @@map("governance_evidence_package_items")
 }
+
+model GovernanceTraceGraph {
+  id                String                @id @default(uuid())
+  hospitalId        String
+  hospital          Hospital              @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  rootType          String                // GATE | CONTROL | EVIDENCE | INCIDENT | CAPA | ASSURANCE | HOSPITAL
+  rootId            String
+  graphVersion      Int                   @default(1)
+  generatedBy       String
+  generatedByRole   String                @default("HOSPITAL_ADMIN")
+  status            String                @default("ACTIVE") // ACTIVE | SUPERSEDED | ARCHIVED
+  checksum          String                // Canonical SHA-256 checksum
+  nodeCount         Int                   @default(0)
+  edgeCount         Int                   @default(0)
+  completenessState String                @default("COMPLETE") // COMPLETE | PARTIAL | BROKEN | MISSING_LINKS
+  metadataJson      String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  nodes             GovernanceTraceNode[]
+  edges             GovernanceTraceEdge[]
+
+  @@index([hospitalId, rootType, rootId])
+  @@index([hospitalId, status])
+  @@map("governance_trace_graphs")
+}
+
+model GovernanceTraceNode {
+  id             String                @id @default(uuid())
+  graphId        String
+  graph          GovernanceTraceGraph  @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  nodeType       String                // GATE | CONTROL | EVIDENCE | EVIDENCE_VERSION | ASSESSMENT | FINDING | WARNING | INCIDENT | FREEZE | CAPA | EFFECTIVENESS | IMPROVEMENT_OPPORTUNITY | IMPROVEMENT_PLAN | IMPROVEMENT_TASK | CONTROL_VALIDATION | INSTITUTIONAL_LESSON
+  sourceEntityId String
+  label          String
+  state          String
+  severity       String?
+  assuranceState String?
+  metadataJson   String?
+  createdAt      DateTime              @default(now())
+
+  outgoingEdges  GovernanceTraceEdge[] @relation("FromNode")
+  incomingEdges  GovernanceTraceEdge[] @relation("ToNode")
+
+  @@index([graphId, nodeType])
+  @@index([graphId, sourceEntityId])
+  @@map("governance_trace_nodes")
+}
+
+model GovernanceTraceEdge {
+  id          String              @id @default(uuid())
+  graphId     String
+  graph       GovernanceTraceGraph @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  fromNodeId  String
+  fromNode    GovernanceTraceNode @relation("FromNode", fields: [fromNodeId], references: [id], onDelete: Cascade)
+  toNodeId    String
+  toNode      GovernanceTraceNode @relation("ToNode", fields: [toNodeId], references: [id], onDelete: Cascade)
+  edgeType    String              // GATE_SUPPORTS_CONTROL | CONTROL_SUPPORTED_BY_EVIDENCE | EVIDENCE_HAS_VERSION | EVIDENCE_VERIFIED_BY | CONTROL_HAS_ASSESSMENT | INCIDENT_TRIGGERED_BY_EVIDENCE_CHANGE | INCIDENT_HAS_CAPA | CAPA_HAS_EFFECTIVENESS | EFFECTIVENESS_LINKED_TO_CONTROL | CONTROL_HAS_IMPROVEMENT | IMPROVEMENT_HAS_PLAN | PLAN_HAS_TASK | TASK_VALIDATES_CONTROL | VALIDATION_PRODUCES_LESSON | MISSING_LINK
+  confidence  String              @default("DETERMINISTIC") // DETERMINISTIC | INFERRED | MISSING_LINK
+  explanation String
+  createdAt   DateTime            @default(now())
+
+  @@index([graphId, edgeType])
+  @@index([fromNodeId, toNodeId])
+  @@map("governance_trace_edges")
+}
+
 
 
 
