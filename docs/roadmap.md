@@ -364,6 +364,25 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M41 Security & Effectiveness Test Suite (50 tests passing 100%, 1,787 full tests passing across 57 suites)
 - [x] Complete Documentation (`docs/m41-capa-effectiveness.md`)
 
+---
+
+## 🚩 Milestone 42: Governance Continuous Improvement Planning, Control Validation & Institutional Learning Engine (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceImprovementOpportunity`, `GovernanceRootCauseReview`, `GovernanceImprovementPlan`, `GovernanceImprovementTask`, `GovernanceControlValidation`, and `GovernanceInstitutionalLesson` for Supabase PostgreSQL
+- [x] Continuous Improvement Service (`GovernanceImprovementService`) for opportunity detection, theme grouping, improvement planning, control validation, and institutional lessons
+- [x] Deterministic Opportunity Detection Engine synthesizing findings from incidents, warnings, ineffective CAPAs, and stale control validations
+- [x] Operational Root Cause Theme Grouping (`SYSTEMIC_RECURRING_INCIDENTS`, `INEFFECTIVE_PREVENTIVE_CONTROLS`, `STALE_GOVERNANCE_CHECKS`, `UNADDRESSABLE_RISK_PATTERNS`, `CLINICAL_WORKFLOW_FRICTION`)
+- [x] Continuous Improvement Plan Workflow (`DRAFT` -> `PLAN_APPROVED` -> `IN_PROGRESS` -> `COMPLETED` / `REJECTED` / `ABANDONED`)
+- [x] Separation-of-Duties Self-Approval Guard (`SELF_APPROVAL_FORBIDDEN` preventing plan creators from approving their own plans)
+- [x] Periodic Control Validation Matrix tracking governance control health (`PASS`, `FAIL`, `DEGRADED`, `EXPIRED`, `NOT_TESTED`)
+- [x] Institutional Lessons Learned Repository for post-incident and post-CAPA institutional knowledge capture (`DRAFT` -> `PUBLISHED` / `ARCHIVED`)
+- [x] Server-Side RBAC Enforcement (Rejects `PATIENT` & `CAREGIVER` with 403 Forbidden) and Strict Tenant Isolation
+- [x] Executive AI Continuous Improvement Narrative Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_IMPROVEMENT_OVERVIEW`, `SHOW_RECURRING_PROBLEMS`, `SHOW_IMPROVEMENT_PLANS`, `SHOW_CONTROL_VALIDATION`, `SHOW_INSTITUTIONAL_LESSONS`, `SHOW_SYSTEMIC_REVIEW`, `SHOW_GATE_IMPROVEMENTS`)
+- [x] Integrated Executive Governance Continuous Improvement Planning Dashboard (`GovernanceContinuousImprovementPlanningDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M42 Security & Continuous Improvement Test Suite (50 tests passing 100%, 1,837 full tests passing across 58 suites)
+- [x] Complete Documentation (`docs/m42-continuous-improvement.md`)
+
+
 
 
 

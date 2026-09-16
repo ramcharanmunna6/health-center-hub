@@ -35,6 +35,7 @@ import { GovernanceRiskIntelligenceDashboard } from './GovernanceRiskIntelligenc
 import { GovernanceEarlyWarningDashboard } from './GovernanceEarlyWarningDashboard';
 import { GovernanceCAPADashboard } from './GovernanceCAPADashboard';
 import { GovernanceContinuousImprovementDashboard } from './GovernanceContinuousImprovementDashboard';
+import { GovernanceContinuousImprovementPlanningDashboard } from './GovernanceContinuousImprovementPlanningDashboard';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -267,6 +268,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M41 Governance CAPA Effectiveness, Recurrence Prevention & Continuous Improvement Engine */}
       <GovernanceContinuousImprovementDashboard hospitalId={hospitalId} />
+
+      {/* M42 Governance Continuous Improvement Planning, Control Validation & Institutional Learning Engine */}
+      <GovernanceContinuousImprovementPlanningDashboard hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

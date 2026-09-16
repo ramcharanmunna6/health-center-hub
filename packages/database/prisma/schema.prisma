@@ -141,6 +141,9 @@ model Hospital {
   governanceEarlyWarnings          GovernanceEarlyWarning[]
   governanceCapas                  GovernanceCapa[]
   governanceCapaEffectivenessAssessments GovernanceCapaEffectivenessAssessment[]
+  governanceImprovementOpportunities GovernanceImprovementOpportunity[]
+  governanceImprovementPlans         GovernanceImprovementPlan[]
+  governanceInstitutionalLessons     GovernanceInstitutionalLesson[]
 
   @@map("hospitals")
 }
@@ -1654,6 +1657,150 @@ model GovernanceCapaEffectivenessAssessment {
   @@index([capaId, createdAt])
   @@index([hospitalId, recurrenceSeverity])
   @@map("governance_capa_effectiveness_assessments")
+}
+
+model GovernanceImprovementOpportunity {
+  id                         String   @id @default(uuid())
+  hospitalId                 String
+  hospital                   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  governanceGate             String   @default("ALL") // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY | ALL
+  category                   String   // RECURRING_INCIDENT | RECURRING_WARNING | CAPA_INEFFECTIVENESS | CAPA_RECURRENCE | SLA_DEGRADATION | EVIDENCE_QUALITY | EVIDENCE_EXPIRY | REVALIDATION_FAILURE | CONTROL_FAILURE | PROCESS_FRICTION | PREVENTIVE_CONTROL_GAP | DOCUMENTATION_GAP | TRAINING_GAP | MONITORING_GAP
+  title                      String
+  description                String
+  sourceType                 String   // M37_INCIDENT | M38_TREND | M39_EARLY_WARNING | M40_CAPA | M41_EFFECTIVENESS | M36_FREEZE | M36_EVIDENCE
+  sourceReference            String?
+  status                     String   @default("IDENTIFIED") // IDENTIFIED | ANALYSIS_REQUIRED | PLAN_PROPOSED | PLAN_APPROVED | IN_PROGRESS | COMPLETED | ARCHIVED
+  severity                   String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  deduplicationKey           String   @unique
+  systemicReviewRecommended Boolean  @default(false)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  plans                      GovernanceImprovementPlan[]
+  rootCauseReviews           GovernanceRootCauseReview[]
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, category])
+  @@index([hospitalId, governanceGate])
+  @@map("governance_improvement_opportunities")
+}
+
+model GovernanceRootCauseReview {
+  id                 String                           @id @default(uuid())
+  opportunityId     String
+  opportunity        GovernanceImprovementOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  hospitalId         String
+  theme              String                           // ROOT_CAUSE_THEME | CONTRIBUTING_FACTOR | SUSPECTED_FACTOR | HUMAN_IDENTIFIED_FACTOR
+  contributingFactors String
+  suspectedFactors   String?
+  rejectedHypotheses String?
+  reviewNotes        String
+  reviewedBy         String
+  reviewedRole       String
+  reviewedAt         DateTime                         @default(now())
+  createdAt          DateTime                         @default(now())
+
+  @@index([opportunityId, createdAt])
+  @@map("governance_root_cause_reviews")
+}
+
+model GovernanceImprovementPlan {
+  id              String                            @id @default(uuid())
+  hospitalId      String
+  hospital        Hospital                          @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  opportunityId  String?
+  opportunity     GovernanceImprovementOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  governanceGate  String                            @default("ALL")
+  title           String
+  objective       String
+  problemStatement String
+  category        String
+  priority        String                            @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status          String                            @default("PLAN_PROPOSED") // PLAN_PROPOSED | PLAN_APPROVED | IN_PROGRESS | AWAITING_REVIEW | VALIDATED | COMPLETED | REJECTED | ARCHIVED
+  ownerId         String?
+  ownerRole       String?
+  proposedById    String
+  proposedByRole  String
+  approvedById    String?
+  approvedByRole  String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  targetDate      DateTime
+  completedAt     DateTime?
+  version         Int                               @default(1)
+  createdAt       DateTime                          @default(now())
+  updatedAt       DateTime                          @updatedAt
+
+  tasks           GovernanceImprovementTask[]
+  validations     GovernanceControlValidation[]
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, priority])
+  @@map("governance_improvement_plans")
+}
+
+model GovernanceImprovementTask {
+  id                  String                    @id @default(uuid())
+  planId              String
+  plan                GovernanceImprovementPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  description         String
+  ownerId             String?
+  dueAt               DateTime
+  evidenceRequirement String?
+  evidenceSubmitted   String?
+  status              String                    @default("PENDING") // PENDING | IN_PROGRESS | BLOCKED | EVIDENCE_SUBMITTED | VERIFIED | COMPLETED
+  verifiedBy          String?
+  verifiedAt          DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  @@index([planId, status])
+  @@map("governance_improvement_tasks")
+}
+
+model GovernanceControlValidation {
+  id                    String                    @id @default(uuid())
+  planId                String
+  plan                  GovernanceImprovementPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  hospitalId            String
+  controlName           String
+  baselineMetricValue   String?
+  currentMetricValue    String?
+  changePercentage      Float?
+  observationPeriodDays Int                       @default(30)
+  validationState       String                    @default("NOT_VALIDATED") // NOT_VALIDATED | VALIDATION_IN_PROGRESS | VALIDATED | PARTIALLY_VALIDATED | FAILED | INSUFFICIENT_DATA
+  validatedBy           String?
+  validatedAt           DateTime?
+  notes                 String?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  @@index([planId, validationState])
+  @@index([hospitalId, validationState])
+  @@map("governance_control_validations")
+}
+
+model GovernanceInstitutionalLesson {
+  id                       String   @id @default(uuid())
+  hospitalId               String
+  hospital                 Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  governanceGate           String   @default("ALL")
+  title                    String
+  lesson                   String
+  sourceType               String   // INCIDENT | WARNING | CAPA | CONTROL_VALIDATION | OPPORTUNITY
+  sourceReference          String?
+  contributingFactors      String?
+  preventiveRecommendation String
+  applicability            String   @default("GENERAL") // GENERAL | GATE_SPECIFIC | PROCESS_SPECIFIC
+  createdBy                String
+  reviewedBy               String?
+  status                   String   @default("DRAFT") // DRAFT | UNDER_REVIEW | CONFIRMED | REJECTED | ARCHIVED
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, governanceGate])
+  @@map("governance_institutional_lessons")
 }
 
 

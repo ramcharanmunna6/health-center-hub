@@ -209,6 +209,9 @@ export class VoiceCommandParser {
     if (this.matchKeywords(lower, ['show sustained effectiveness', 'sustained effectiveness'])) {
       return { intent: VoiceIntent.SHOW_SUSTAINED_EFFECTIVENESS, confidence: 0.95 };
     }
+    if (this.matchKeywords(lower, ['show gate improvement planning', 'gate improvement planning'])) {
+      return { intent: VoiceIntent.SHOW_GATE_IMPROVEMENTS, confidence: 0.95 };
+    }
     if (this.matchKeywords(lower, ['show gate improvement', 'gate improvement matrix'])) {
       return { intent: VoiceIntent.SHOW_GATE_IMPROVEMENT, confidence: 0.95 };
     }
@@ -217,6 +220,26 @@ export class VoiceCommandParser {
     }
     if (this.matchKeywords(lower, ['show effectiveness review queue', 'effectiveness review queue', 'capa review queue'])) {
       return { intent: VoiceIntent.SHOW_EFFECTIVENESS_REVIEW_QUEUE, confidence: 0.95 };
+    }
+
+    // Governance Continuous Improvement Planning & Institutional Learning (M42)
+    if (this.matchKeywords(lower, ['show improvement overview', 'improvement overview'])) {
+      return { intent: VoiceIntent.SHOW_IMPROVEMENT_OVERVIEW, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show recurring problems', 'recurring problem themes'])) {
+      return { intent: VoiceIntent.SHOW_RECURRING_PROBLEMS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show improvement plans', 'active improvement plans'])) {
+      return { intent: VoiceIntent.SHOW_IMPROVEMENT_PLANS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show control validation', 'validated controls'])) {
+      return { intent: VoiceIntent.SHOW_CONTROL_VALIDATION, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show institutional lessons', 'lessons learned'])) {
+      return { intent: VoiceIntent.SHOW_INSTITUTIONAL_LESSONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show systemic review', 'systemic review recommendations'])) {
+      return { intent: VoiceIntent.SHOW_SYSTEMIC_REVIEW, confidence: 0.95 };
     }
 
     // Low confidence or unknown
