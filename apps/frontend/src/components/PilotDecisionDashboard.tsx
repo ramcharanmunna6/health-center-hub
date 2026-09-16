@@ -41,6 +41,7 @@ import { GovernanceEvidenceReadinessDashboard } from './GovernanceEvidenceReadin
 import { GovernanceEvidenceTraceabilityDashboard } from './GovernanceEvidenceTraceabilityDashboard';
 import { GovernanceDecisionEvidenceWorkspace } from './GovernanceDecisionEvidenceWorkspace';
 import { GovernanceDecisionExecutionConsole } from './GovernanceDecisionExecutionConsole';
+import { ProductionOperationsReadinessDashboard } from './ProductionOperationsReadinessDashboard';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -656,6 +657,11 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Milestone 48 — Production Operations, Reliability, DR & Deployment Readiness Dashboard */}
+      <div className="mt-8">
+        <ProductionOperationsReadinessDashboard />
       </div>
     </div>
   );

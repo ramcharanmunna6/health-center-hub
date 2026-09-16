@@ -34,8 +34,12 @@ import { GovernanceReviewWorkspaceService } from './governance-review-workspace.
 import { GovernanceReviewWorkspaceController } from './governance-review-workspace.controller';
 import { GovernanceDecisionExecutionService } from './governance-decision-execution.service';
 import { GovernanceDecisionExecutionController } from './governance-decision-execution.controller';
+import { DeploymentReadinessService } from './deployment-readiness.service';
+import { GovernanceDisasterRecoveryService } from './governance-disaster-recovery.service';
+import { SystemOperationsController } from './system-operations.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
+import { ObservabilityModule } from '../common/observability/observability.module';
 
 @Module({
   imports: [
@@ -45,6 +49,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     InteroperabilityModule,
     AiModule,
     NotificationsModule,
+    ObservabilityModule,
   ],
   controllers: [
     GovernanceReviewController,
@@ -62,6 +67,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceTraceGraphController,
     GovernanceReviewWorkspaceController,
     GovernanceDecisionExecutionController,
+    SystemOperationsController,
   ],
   providers: [
     GovernanceReviewService,
@@ -80,6 +86,8 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceReviewWorkspaceService,
     GovernanceDecisionExecutionService,
     EnvironmentSafetyService,
+    DeploymentReadinessService,
+    GovernanceDisasterRecoveryService,
   ],
   exports: [
     GovernanceReviewService,
@@ -97,6 +105,8 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceTraceGraphService,
     GovernanceReviewWorkspaceService,
     GovernanceDecisionExecutionService,
+    DeploymentReadinessService,
+    GovernanceDisasterRecoveryService,
   ],
 })
 export class GovernanceReviewModule {}
