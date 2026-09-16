@@ -140,6 +140,7 @@ model Hospital {
   governanceIncidents              GovernanceIncident[]
   governanceEarlyWarnings          GovernanceEarlyWarning[]
   governanceCapas                  GovernanceCapa[]
+  governanceCapaEffectivenessAssessments GovernanceCapaEffectivenessAssessment[]
 
   @@map("hospitals")
 }
@@ -1568,6 +1569,7 @@ model GovernanceCapa {
   capaEvents         GovernanceCapaEvent[]
   capaEvidences      GovernanceCapaEvidence[]
   capaEffectiveness  GovernanceCapaEffectiveness[]
+  effectivenessAssessments GovernanceCapaEffectivenessAssessment[]
 
   @@index([hospitalId, status])
   @@index([hospitalId, governanceGate])
@@ -1621,6 +1623,37 @@ model GovernanceCapaEffectiveness {
 
   @@index([capaId, outcome])
   @@map("governance_capa_effectiveness_reviews")
+}
+
+model GovernanceCapaEffectivenessAssessment {
+  id                  String         @id @default(uuid())
+  capaId              String
+  capa                GovernanceCapa @relation(fields: [capaId], references: [id], onDelete: Cascade)
+  hospitalId          String
+  hospital            Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  baselineWindow      String         @default("30D") // 7D | 30D | 90D
+  observationWindow   String         @default("30D") // 7D | 30D | 60D | 90D
+  baselineMetricValue String?
+  postMetricValue     String?
+  changePercentage    Float?
+  recurrenceCount     Int            @default(0)
+  recurrenceSeverity  String         @default("NONE") // NONE | LOW | MODERATE | HIGH | CRITICAL
+  assessmentState     String         @default("NOT_ASSESSED") // NOT_ASSESSED | INSUFFICIENT_DATA | EFFECTIVE | PARTIALLY_EFFECTIVE | INEFFECTIVE | RECURRENCE_DETECTED | SUSTAINED_EFFECTIVENESS
+  trajectory          String         @default("STABLE") // IMPROVING | STABLE | WORSENING | INSUFFICIENT_DATA
+  recommendation      String?
+  reopenRecommended   Boolean        @default(false)
+  reviewedBy          String?
+  reviewedRole        String?
+  reviewedAt          DateTime?
+  humanDecision       String?        // PENDING | CONFIRM_EFFECTIVE | CONFIRM_PARTIALLY_EFFECTIVE | CONFIRM_INEFFECTIVE | REQUEST_MORE_OBSERVATION | REQUEST_NEW_CAPA
+  humanNotes          String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([hospitalId, assessmentState])
+  @@index([capaId, createdAt])
+  @@index([hospitalId, recurrenceSeverity])
+  @@map("governance_capa_effectiveness_assessments")
 }
 
 

@@ -346,6 +346,25 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M40 Security & CAPA Test Suite (50 tests passing 100%, 1,737 full tests passing across 56 suites)
 - [x] Complete Documentation (`docs/m40-governance-capa.md`)
 
+---
+
+## 🚩 Milestone 41: Governance CAPA Effectiveness, Recurrence Prevention & Continuous Improvement Engine (COMPLETED & VERIFIED)
+- [x] Prisma Model `GovernanceCapaEffectivenessAssessment` for Supabase PostgreSQL
+- [x] Continuous Improvement & CAPA Effectiveness Service (`GovernanceCapaEffectivenessService`) for pre/post metric comparisons, trajectory tracking, and recurrence monitoring
+- [x] Deterministic Effectiveness Assessment Engine (`NOT_ASSESSED`, `INSUFFICIENT_DATA`, `EFFECTIVE`, `PARTIALLY_EFFECTIVE`, `INEFFECTIVE`, `RECURRENCE_DETECTED`, `SUSTAINED_EFFECTIVENESS`)
+- [x] Recurrence Severity Classification (`NONE`, `LOW`, `MODERATE`, `HIGH`, `CRITICAL`)
+- [x] Bounded Before / After Metric Comparisons (`7D`, `30D`, `90D`) with zero-denominator handling
+- [x] Advisory Reopen Recommendation Flag (`REOPEN_RECOMMENDED`) without automatic CAPA state mutation
+- [x] Human Review & Separation-of-Duties Guard (Blocks assigned CAPA owners from verifying their own effectiveness reviews)
+- [x] Five-Gate Continuous Improvement Matrix & Recurrence Monitor
+- [x] Server-Side RBAC Enforcement (Rejects `PATIENT` & `CAREGIVER` with 403 Forbidden) and Strict Tenant Isolation
+- [x] Executive AI Continuous Improvement Narrative Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_INEFFECTIVE_CAPAS`, `SHOW_RECURRING_CAPAS`, `SHOW_SUSTAINED_EFFECTIVENESS`, `SHOW_GATE_IMPROVEMENT`, `SHOW_CONTINUOUS_IMPROVEMENT`, `SHOW_EFFECTIVENESS_REVIEW_QUEUE`)
+- [x] Integrated Executive Continuous Improvement Dashboard (`GovernanceContinuousImprovementDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M41 Security & Effectiveness Test Suite (50 tests passing 100%, 1,787 full tests passing across 57 suites)
+- [x] Complete Documentation (`docs/m41-capa-effectiveness.md`)
+
+
 
 
 

@@ -199,6 +199,26 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_RECURRING_CAPA_PATTERNS, confidence: 0.95 };
     }
 
+    // Governance CAPA Effectiveness & Continuous Improvement (M41)
+    if (this.matchKeywords(lower, ['show ineffective capas', 'ineffective capas'])) {
+      return { intent: VoiceIntent.SHOW_INEFFECTIVE_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show recurring capas', 'recurring capas', 'capa recurrences'])) {
+      return { intent: VoiceIntent.SHOW_RECURRING_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show sustained effectiveness', 'sustained effectiveness'])) {
+      return { intent: VoiceIntent.SHOW_SUSTAINED_EFFECTIVENESS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate improvement', 'gate improvement matrix'])) {
+      return { intent: VoiceIntent.SHOW_GATE_IMPROVEMENT, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show continuous improvement', 'continuous improvement dashboard'])) {
+      return { intent: VoiceIntent.SHOW_CONTINUOUS_IMPROVEMENT, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show effectiveness review queue', 'effectiveness review queue', 'capa review queue'])) {
+      return { intent: VoiceIntent.SHOW_EFFECTIVENESS_REVIEW_QUEUE, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }
