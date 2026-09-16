@@ -176,6 +176,29 @@ export class VoiceCommandParser {
       return { intent: VoiceIntent.SHOW_FREEZE_WARNINGS, confidence: 0.95 };
     }
 
+    // Governance CAPA Intent Matching (M40)
+    if (this.matchKeywords(lower, ['show my capas', 'my capas', 'my corrective actions'])) {
+      return { intent: VoiceIntent.SHOW_MY_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show open capas', 'open capas', 'active capas'])) {
+      return { intent: VoiceIntent.SHOW_OPEN_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show overdue capas', 'overdue capas'])) {
+      return { intent: VoiceIntent.SHOW_OVERDUE_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show critical capas', 'critical capas'])) {
+      return { intent: VoiceIntent.SHOW_CRITICAL_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show gate capas', 'gate capas'])) {
+      return { intent: VoiceIntent.SHOW_GATE_CAPAS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show capa effectiveness', 'capa effectiveness'])) {
+      return { intent: VoiceIntent.SHOW_CAPA_EFFECTIVENESS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show recurring capa patterns', 'recurring capa patterns'])) {
+      return { intent: VoiceIntent.SHOW_RECURRING_CAPA_PATTERNS, confidence: 0.95 };
+    }
+
     // Low confidence or unknown
     return { intent: VoiceIntent.UNKNOWN, confidence: 0.2 };
   }

@@ -18,6 +18,9 @@ import { GovernanceRiskIntelligenceService } from './governance-risk-intelligenc
 import { GovernanceRiskIntelligenceController } from './governance-risk-intelligence.controller';
 import { GovernanceEarlyWarningService } from './governance-early-warning.service';
 import { GovernanceEarlyWarningController } from './governance-early-warning.controller';
+import { GovernanceCapaService } from './governance-capa.service';
+import { GovernanceCapaController } from './governance-capa.controller';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 
 @Module({
@@ -27,6 +30,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     ClinicalModule,
     InteroperabilityModule,
     AiModule,
+    NotificationsModule,
   ],
   controllers: [
     GovernanceReviewController,
@@ -36,6 +40,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceIncidentResponseController,
     GovernanceRiskIntelligenceController,
     GovernanceEarlyWarningController,
+    GovernanceCapaController,
   ],
   providers: [
     GovernanceReviewService,
@@ -45,6 +50,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceIncidentResponseService,
     GovernanceRiskIntelligenceService,
     GovernanceEarlyWarningService,
+    GovernanceCapaService,
     EnvironmentSafetyService,
   ],
   exports: [
@@ -55,6 +61,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
     GovernanceIncidentResponseService,
     GovernanceRiskIntelligenceService,
     GovernanceEarlyWarningService,
+    GovernanceCapaService,
   ],
 })
 export class GovernanceReviewModule {}

@@ -33,6 +33,7 @@ import { GovernanceEvidenceRevalidationWorkbench } from './GovernanceEvidenceRev
 import { GovernanceIncidentExecutiveDashboard } from './GovernanceIncidentExecutiveDashboard';
 import { GovernanceRiskIntelligenceDashboard } from './GovernanceRiskIntelligenceDashboard';
 import { GovernanceEarlyWarningDashboard } from './GovernanceEarlyWarningDashboard';
+import { GovernanceCAPADashboard } from './GovernanceCAPADashboard';
 
 export type PilotRecommendationState =
   | 'EVALUATION_PENDING'
@@ -259,6 +260,9 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
 
       {/* M39 Governance Early-Warning, Preventive Safety Intelligence & Risk Trajectory Engine */}
       <GovernanceEarlyWarningDashboard hospitalId={hospitalId} />
+
+      {/* M40 Governance Corrective Action Planning & Preventive Action (CAPA) Management */}
+      <GovernanceCAPADashboard hospitalId={hospitalId} />
 
       {/* Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">

@@ -139,6 +139,7 @@ model Hospital {
   governanceRevalidationRecords    GovernanceRevalidationRecord[]
   governanceIncidents              GovernanceIncident[]
   governanceEarlyWarnings          GovernanceEarlyWarning[]
+  governanceCapas                  GovernanceCapa[]
 
   @@map("hospitals")
 }
@@ -1536,6 +1537,90 @@ model GovernanceEarlyWarning {
   @@index([hospitalId, governanceGate])
   @@index([hospitalId, severity])
   @@map("governance_early_warnings")
+}
+
+model GovernanceCapa {
+  id                 String    @id @default(uuid())
+  hospitalId         String
+  hospital           Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  governanceGate     String    // EXECUTIVE_SPONSOR | LEGAL_DSA_DPA | DPO_PRIVACY | CLINICAL_GOVERNANCE | DBA_BACKUP_RECOVERY | ALL
+  type               String    // CORRECTIVE_ACTION | PREVENTIVE_ACTION
+  sourceType         String    // M33_FINDING | M36_EVIDENCE_CHANGE | M36_SAFETY_FREEZE | M37_GOVERNANCE_INCIDENT | M38_RISK_TREND | M39_EARLY_WARNING | MANUAL_GOVERNANCE_ACTION
+  sourceReference    String?
+  title              String
+  description        String
+  priority           String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status             String    @default("PROPOSED") // PROPOSED | ASSIGNED | IN_PROGRESS | EVIDENCE_SUBMITTED | AWAITING_VERIFICATION | VERIFIED | EFFECTIVENESS_REVIEW | CLOSED | REJECTED | CANCELLED | OVERDUE
+  ownerId            String?
+  ownerRole          String?
+  proposedById       String?
+  proposedByRole     String?
+  dueAt              DateTime
+  overdueAt          DateTime?
+  completedAt        DateTime?
+  verificationAt     DateTime?
+  closureAt          DateTime?
+  deduplicationKey   String    @unique
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  capaEvents         GovernanceCapaEvent[]
+  capaEvidences      GovernanceCapaEvidence[]
+  capaEffectiveness  GovernanceCapaEffectiveness[]
+
+  @@index([hospitalId, status])
+  @@index([hospitalId, governanceGate])
+  @@index([hospitalId, priority])
+  @@map("governance_capas")
+}
+
+model GovernanceCapaEvent {
+  id          String         @id @default(uuid())
+  capaId      String
+  capa        GovernanceCapa @relation(fields: [capaId], references: [id], onDelete: Cascade)
+  eventType   String         // CREATED | PROPOSED | ASSIGNED | REASSIGNED | STARTED | EVIDENCE_SUBMITTED | VERIFICATION_REQUESTED | VERIFIED | VERIFICATION_REJECTED | EFFECTIVENESS_REVIEWED | REOPENED | CLOSED | CLOSURE_BLOCKED | OVERDUE
+  actorId     String
+  actorRole   String
+  detailsJson String?
+  createdAt   DateTime       @default(now())
+
+  @@index([capaId, createdAt])
+  @@map("governance_capa_events")
+}
+
+model GovernanceCapaEvidence {
+  id                  String         @id @default(uuid())
+  capaId              String
+  capa                GovernanceCapa @relation(fields: [capaId], references: [id], onDelete: Cascade)
+  evidenceDescription String
+  evidenceReference   String
+  submittedBy         String
+  submittedRole       String
+  submittedAt         DateTime       @default(now())
+  verificationState   String         @default("PENDING") // PENDING | VERIFIED | REJECTED
+  verificationNotes   String?
+  verifiedBy          String?
+  verifiedRole        String?
+  verifiedAt          DateTime?
+
+  @@index([capaId, verificationState])
+  @@map("governance_capa_evidences")
+}
+
+model GovernanceCapaEffectiveness {
+  id              String         @id @default(uuid())
+  capaId          String
+  capa            GovernanceCapa @relation(fields: [capaId], references: [id], onDelete: Cascade)
+  outcome         String         // EFFECTIVE | PARTIALLY_EFFECTIVE | INEFFECTIVE | INSUFFICIENT_DATA
+  rationale       String
+  reviewedBy      String
+  reviewedRole    String
+  reviewedAt      DateTime       @default(now())
+  reopenedCapaId  String?
+
+  @@index([capaId, outcome])
+  @@map("governance_capa_effectiveness_reviews")
 }
 
 

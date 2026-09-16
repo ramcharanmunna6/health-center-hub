@@ -327,6 +327,26 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M39 Security & Early-Warning Test Suite (45 tests passing 100%, 1,687 full tests passing across 55 suites)
 - [x] Complete Documentation (`docs/m39-governance-early-warning.md`)
 
+---
+
+## 🚩 Milestone 40: Governance Corrective Action Planning & Preventive Action (CAPA) Management (COMPLETED & VERIFIED)
+- [x] Prisma Models `GovernanceCapa`, `GovernanceCapaEvent`, `GovernanceCapaEvidence`, and `GovernanceCapaEffectiveness` for Supabase PostgreSQL
+- [x] Operational Governance CAPA Management Service (`GovernanceCapaService`) for corrective & preventive actions across M33, M36, M37, M38, M39, and manual actions
+- [x] Deterministic State Machine (`PROPOSED` -> `ASSIGNED` -> `IN_PROGRESS` -> `EVIDENCE_SUBMITTED` -> `AWAITING_VERIFICATION` -> `VERIFIED` -> `EFFECTIVENESS_REVIEW` -> `CLOSED`)
+- [x] Priority-Based SLA Engine (CRITICAL 2h, HIGH 6h, MEDIUM 12h, LOW 24h) & Overdue Detection
+- [x] Human Ownership & Role-Based Assignment Validation
+- [x] Mandatory Human Evidence Submission & Verification Workflow with Separation-of-Duties Self-Verification Guard
+- [x] Effectiveness Review Engine (`EFFECTIVE`, `PARTIALLY_EFFECTIVE`, `INEFFECTIVE`, `INSUFFICIENT_DATA`) returning ineffective actions to `IN_PROGRESS`
+- [x] Server-Side Mandatory Closure Verification Engine (`closeCapa`) blocking closure if required verification/review incomplete
+- [x] Five-Gate CAPA Matrix & Recurring CAPA Action Pattern Detector ($\ge 3$ occurrences)
+- [x] Server-Side RBAC Enforcement (Rejects `PATIENT` & `CAREGIVER` with 403 Forbidden) and Strict Tenant Isolation
+- [x] Executive AI CAPA Narrative Generator (`[AI-GENERATED — HUMAN REVIEW REQUIRED]`)
+- [x] View-Only Voice Command Integration (`SHOW_MY_CAPAS`, `SHOW_OPEN_CAPAS`, `SHOW_OVERDUE_CAPAS`, `SHOW_CRITICAL_CAPAS`, `SHOW_GATE_CAPAS`, `SHOW_CAPA_EFFECTIVENESS`, `SHOW_RECURRING_CAPA_PATTERNS`)
+- [x] Integrated Governance CAPA Center Dashboard (`GovernanceCAPADashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] Comprehensive M40 Security & CAPA Test Suite (50 tests passing 100%, 1,737 full tests passing across 56 suites)
+- [x] Complete Documentation (`docs/m40-governance-capa.md`)
+
+
 
 
 
