@@ -10,6 +10,7 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { MetricsService } from '../common/observability/metrics.service';
 import { DeploymentReadinessService } from './deployment-readiness.service';
 import { GovernanceDisasterRecoveryService } from './governance-disaster-recovery.service';
+import { ReleaseCandidateHardeningService } from './release-candidate-hardening.service';
 
 const AUTHORIZED_OPS_ROLES = [
   'SYSTEM_ADMIN',
@@ -29,6 +30,7 @@ export class SystemOperationsController {
     private readonly metricsService: MetricsService,
     private readonly readinessService: DeploymentReadinessService,
     private readonly drService: GovernanceDisasterRecoveryService,
+    private readonly rcService: ReleaseCandidateHardeningService,
   ) {}
 
   private assertAuthorizedRole(role?: string): void {
@@ -43,11 +45,11 @@ export class SystemOperationsController {
   getVersion() {
     return {
       application: 'Health Center Hub',
-      version: '1.0.0-m48',
-      milestone: 'M48 — Production Operations, Reliability, DR & Deployment Readiness',
-      buildIdentifier: 'build-m48-release-candidate',
-      commitHash: 'b476f4c0ace6738bd685a20dfa24cbc15f027cdb',
-      gitTag: 'm48-complete',
+      version: '1.0.0-rc1',
+      milestone: 'M49 — Final System Integration, Security, Performance & Release-Candidate Hardening',
+      buildIdentifier: 'build-m49-release-candidate-1',
+      commitHash: 'da89abdfbebf2f9819d5fdb5e708eb380ed93df5',
+      gitTag: 'm49-complete',
       environment: this.envSafety.getEnvironment(),
       databaseProvider: 'PostgreSQL / Supabase Canonical (Zero SQLite)',
       authoritativeBaseline: {
@@ -79,6 +81,16 @@ export class SystemOperationsController {
     return this.drService.runDisasterRecoveryReadinessCheck(targetHospitalId);
   }
 
+  @Get('release-candidate-check')
+  async getReleaseCandidateCheck(
+    @Query('hospitalId') hospitalId?: string,
+    @Headers('x-user-role') roleHeader?: string,
+  ) {
+    this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
+    const targetHospitalId = hospitalId || 'hosp-main-001';
+    return this.rcService.runReleaseCandidateCheck(targetHospitalId);
+  }
+
   @Get('telemetry')
   getSafeTelemetry(@Headers('x-user-role') roleHeader?: string) {
     this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
@@ -89,3 +101,4 @@ export class SystemOperationsController {
     };
   }
 }
+

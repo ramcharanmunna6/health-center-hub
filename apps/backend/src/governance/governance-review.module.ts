@@ -36,6 +36,7 @@ import { GovernanceDecisionExecutionService } from './governance-decision-execut
 import { GovernanceDecisionExecutionController } from './governance-decision-execution.controller';
 import { DeploymentReadinessService } from './deployment-readiness.service';
 import { GovernanceDisasterRecoveryService } from './governance-disaster-recovery.service';
+import { ReleaseCandidateHardeningService } from './release-candidate-hardening.service';
 import { SystemOperationsController } from './system-operations.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
@@ -88,6 +89,7 @@ import { ObservabilityModule } from '../common/observability/observability.modul
     EnvironmentSafetyService,
     DeploymentReadinessService,
     GovernanceDisasterRecoveryService,
+    ReleaseCandidateHardeningService,
   ],
   exports: [
     GovernanceReviewService,
@@ -107,7 +109,9 @@ import { ObservabilityModule } from '../common/observability/observability.modul
     GovernanceDecisionExecutionService,
     DeploymentReadinessService,
     GovernanceDisasterRecoveryService,
+    ReleaseCandidateHardeningService,
   ],
 })
 export class GovernanceReviewModule {}
+
 
