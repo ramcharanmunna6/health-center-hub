@@ -1,4 +1,6 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { ProductionExceptionFilter } from './common/filters/production-exception.filter';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { PatientsModule } from './patients/patients.module';
@@ -62,6 +64,12 @@ import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware
     HealthModule,
     InteroperabilityModule,
     GovernanceReviewModule,
+  ],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: ProductionExceptionFilter,
+    },
   ],
 })
 export class AppModule implements NestModule {

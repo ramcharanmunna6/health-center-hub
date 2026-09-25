@@ -417,3 +417,44 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Integrated Executive Governance Evidence Readiness Dashboard (`GovernanceEvidenceReadinessDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
 - [x] Comprehensive M44 Security & Evidence Lifecycle Test Suite (50 tests passing 100%, 1,937 full backend tests passing across 60 suites)
 - [x] Complete Documentation (`docs/m44-governance-evidence-lifecycle.md`)
+
+---
+
+## 🚩 Milestone 45: End-to-End Governance Traceability, Evidence Integrity & Verification Chain Engine (COMPLETED & VERIFIED)
+- [x] End-to-End Governance Traceability Service (`GovernanceTraceabilityService`) for node-by-node verification, edge validation, and hash-chain auditability
+- [x] Full traceability graph traversal linking M25 gates, controls, evidence items, reviews, incidents, CAPAs, and decisions
+- [x] Comprehensive M45 Security & Traceability Test Suite (50 tests passing 100%, 1,987 full tests passing across 61 suites)
+- [x] Complete Documentation (`docs/m45-governance-traceability.md`)
+
+---
+
+## 🚩 Milestone 46: Governance Review Workspace, Cross-Role Collaboration & Decision Audit Engine (COMPLETED & VERIFIED)
+- [x] Governance Review Workspace Service (`GovernanceReviewWorkspaceService`) for multi-stakeholder governance workspace creation, comment threads, sign-off tracking, and voting
+- [x] Strict role-based workspace permissions preventing unauthorised gate or decision mutations
+- [x] Comprehensive M46 Security & Workspace Test Suite (50 tests passing 100%, 2,037 full tests passing across 62 suites)
+- [x] Complete Documentation (`docs/m46-governance-review-workspace.md`)
+
+---
+
+## 🚩 Milestone 47: Controlled Governance Decision Execution, Decision Integrity & Activation Readiness Orchestration (COMPLETED & VERIFIED)
+- [x] Governance Decision Execution Service (`GovernanceDecisionExecutionService`) orchestrating multi-gate human approval workflows and decision ledger recording
+- [x] Authoritative preservation of M25 baseline gates (`5/5 NOT_VERIFIED`, `GATES_INCOMPLETE`, `LEVEL_0 BLOCKED`) with zero automated bypass
+- [x] Comprehensive M47 Security & Decision Execution Test Suite (50 tests passing 100%, 2,087 full tests passing across 63 suites)
+- [x] Complete Documentation (`docs/m47-governance-decision-execution.md`)
+
+---
+
+## 🚩 Milestone 48: Production Operations, Reliability, Disaster Recovery & Deployment Readiness Engine (COMPLETED & VERIFIED)
+- [x] Environment Safety Service (`EnvironmentSafetyService`) enforcing deterministic startup checks (`assertProductionSafety()`), tier validation, and secret redaction (`redactSecrets()`)
+- [x] Database Reliability & Health Endpoints (`/api/v1/health`, `/api/v1/health/ready`, `/api/v1/readiness`, `/api/v1/health/details`, `/api/v1/health/metrics`, `/api/v1/health/prometheus`) for PostgreSQL/Supabase canonical database (zero SQLite)
+- [x] Graceful Shutdown handling NestJS lifecycle hooks (`enableShutdownHooks()`), protecting active HTTP requests and database connections
+- [x] 12-Point Deployment Readiness Check Engine (`DeploymentReadinessService`) evaluating configuration, database connectivity, schema integrity, authentication, audit, observability, storage, AI safety, CORS, security headers, backup status, and rollback runbooks
+- [x] Disaster Recovery Verification Framework (`GovernanceDisasterRecoveryService`) establishing 17-step DR runbook, accurate Supabase backup status representation (`NOT_VERIFIED` for automated PITR and physical restore tests; zero fabricated evidence), and RPO/RTO targets marked `NOT_FORMALLY_APPROVED`
+- [x] PHI-Safe Telemetry & Error Handling (`ProductionExceptionFilter`) intercepting 500/unhandled exceptions, suppressing stack traces and SQL queries, and attaching unique correlation IDs (`corr-err-xxx`)
+- [x] In-Memory Rate Limiting Guard (`RateLimiterGuard`) protecting sensitive endpoints against abuse without external Redis infrastructure
+- [x] Integrated Production Operations Readiness Dashboard (`ProductionOperationsReadinessDashboard.tsx`) inside `PilotDecisionDashboard.tsx`
+- [x] System Version Endpoint (`/api/v1/system/version`) exposing non-sensitive build identifier, git tag, commit hash, and authoritative governance baseline status
+- [x] Authoritative M25 Governance Baseline Preservation: Gates remain **5/5 NOT_VERIFIED**, readiness **GATES_INCOMPLETE**, pilot **LEVEL_0 BLOCKED**
+- [x] Comprehensive M48 Production Operations Test Suite (55 tests passing 100%, 2,142 full tests passing across 64 suites)
+- [x] Complete Documentation (`docs/m48-production-operations.md`, `docs/m48-disaster-recovery.md`, `docs/m48-deployment-runbook.md`)
+

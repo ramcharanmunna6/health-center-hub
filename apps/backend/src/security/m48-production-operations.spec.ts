@@ -481,5 +481,73 @@ describe('Milestone 48 — Production Operations, Reliability, Disaster Recovery
     expect(code).not.toMatch(/require\(['"]sqlite/i);
     expect(code).not.toMatch(/sqlite3/i);
   });
+
+  it('51. Should verify RateLimiterGuard allows requests within configured limits', () => {
+    const { RateLimiterGuard } = require('../common/guards/rate-limiter.guard');
+    const reflector = { getAllAndOverride: jest.fn().mockReturnValue({ maxRequests: 5, windowMs: 60000 }) };
+    const guard = new RateLimiterGuard(reflector as any, metricsService);
+    const mockHost = {
+      switchToHttp: () => ({
+        getRequest: () => ({ ip: '127.0.0.1', path: '/api/v1/test', method: 'GET', headers: {} }),
+      }),
+      getHandler: () => ({}),
+      getClass: () => ({}),
+    };
+
+    expect(guard.canActivate(mockHost as any)).toBe(true);
+  });
+
+  it('52. Should throw 429 TOO_MANY_REQUESTS in RateLimiterGuard when request limit is exceeded', () => {
+    const { RateLimiterGuard } = require('../common/guards/rate-limiter.guard');
+    const reflector = { getAllAndOverride: jest.fn().mockReturnValue({ maxRequests: 2, windowMs: 60000 }) };
+    const guard = new RateLimiterGuard(reflector as any, metricsService);
+    const mockHost = {
+      switchToHttp: () => ({
+        getRequest: () => ({ ip: '192.168.1.50', path: '/api/v1/limited', method: 'GET', headers: {} }),
+      }),
+      getHandler: () => ({}),
+      getClass: () => ({}),
+    };
+
+    guard.canActivate(mockHost as any);
+    guard.canActivate(mockHost as any);
+
+    expect(() => guard.canActivate(mockHost as any)).toThrow();
+  });
+
+  it('53. Should intercept and sanitize 4xx HttpExceptions in ProductionExceptionFilter', () => {
+    const mockJson = jest.fn();
+    const mockStatus = jest.fn().mockReturnValue({ json: mockJson });
+    const mockHost = {
+      switchToHttp: () => ({
+        getResponse: () => ({ status: mockStatus }),
+        getRequest: () => ({ url: '/api/v1/auth/login', method: 'POST', headers: {} }),
+      }),
+    } as any;
+
+    const err = new ForbiddenException('Invalid credentials provided');
+    filter.catch(err, mockHost);
+
+    expect(mockStatus).toHaveBeenCalledWith(403);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 403,
+        message: 'Invalid credentials provided',
+      }),
+    );
+  });
+
+  it('54. Should confirm getSafeConfigSummary returns postgresqlCanonical: true and sqliteFallback: false', () => {
+    const safeSummary = envSafety.getSafeConfigSummary();
+    expect(safeSummary.postgresqlCanonical).toBe(true);
+    expect(safeSummary.sqliteFallback).toBe(false);
+  });
+
+  it('55. Should reject PATIENT or ANONYMOUS user role with 403 Forbidden in SystemOperationsController', () => {
+    expect(() => opsController.getSafeTelemetry('PATIENT')).toThrow(ForbiddenException);
+    expect(() => opsController.getSafeTelemetry('ANONYMOUS')).toThrow(ForbiddenException);
+  });
 });
+
+
 
