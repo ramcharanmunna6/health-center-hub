@@ -45,11 +45,11 @@ export class SystemOperationsController {
   getVersion() {
     return {
       application: 'Health Center Hub',
-      version: '1.0.0-rc1',
-      milestone: 'M49 — Final System Integration, Security, Performance & Release-Candidate Hardening',
-      buildIdentifier: 'build-m49-release-candidate-1',
-      commitHash: 'da89abdfbebf2f9819d5fdb5e708eb380ed93df5',
-      gitTag: 'm49-complete',
+      version: '1.0.0',
+      milestone: 'M50 — Final Core Completion, Architecture Inventory & Project Conclusion',
+      buildIdentifier: 'build-m50-final-release',
+      commitHash: '92d2188021c715ca0e9725e5dcf46f0eee39350f',
+      gitTag: 'm50-complete',
       environment: this.envSafety.getEnvironment(),
       databaseProvider: 'PostgreSQL / Supabase Canonical (Zero SQLite)',
       authoritativeBaseline: {

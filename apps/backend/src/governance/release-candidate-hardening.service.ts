@@ -201,15 +201,15 @@ export class ReleaseCandidateHardeningService {
     return {
       hospitalId,
       environment: envVal.environment,
-      version: '1.0.0-rc1',
-      buildIdentifier: 'build-m49-release-candidate-1',
-      commitHash: 'da89abdfbebf2f9819d5fdb5e708eb380ed93df5',
+      version: '1.0.0',
+      buildIdentifier: 'build-m50-final-release',
+      commitHash: '92d2188021c715ca0e9725e5dcf46f0eee39350f',
       overallStatus,
       checkCount: checks.length,
       checks,
       m25StateBaseline: '5/5 NOT_VERIFIED | GATES_INCOMPLETE | LEVEL_0 BLOCKED',
       disclaimer:
-        '[M49 RELEASE CANDIDATE HARDENING] System integration & security hardening verified. M25 governance gates remain NOT_VERIFIED until human sign-off.',
+        '[M50 FINAL CORE COMPLETION] System integration, security hardening & architectural inventory verified. M25 governance gates remain NOT_VERIFIED until human sign-off.',
       evaluatedAt: new Date(),
     };
   }
