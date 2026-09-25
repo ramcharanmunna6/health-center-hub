@@ -37,6 +37,7 @@ import { VoiceAssistant } from '../../../components/voice/VoiceAssistant';
 import { LowLiteracyView } from '../../../components/accessibility/LowLiteracyView';
 import { SmartTimelineView } from '../../../components/patient/SmartTimelineView';
 import { PatientAiCompanion } from '../../../components/patient/PatientAiCompanion';
+import { PatientPersonalHealthIntelligencePanel } from '../../../components/PatientPersonalHealthIntelligencePanel';
 
 export default function PatientDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -1148,8 +1149,8 @@ export default function PatientDashboard() {
 
         {/* OVERVIEW TAB */}
         {activeTab === 'OVERVIEW' && (
-
           <div className="space-y-8">
+            <PatientPersonalHealthIntelligencePanel patientId={patientData?.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <button
                 onClick={() => setActiveTab('REFERRALS')}

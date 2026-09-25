@@ -97,7 +97,7 @@ export class VoiceCommandParser {
     if (this.matchKeywords(lower, ['open appointments', 'my appointments', 'ఆపాయింట్‌మెంట్లు చూడండి', 'अपॉइंटमेंट देखें'])) {
       return { intent: VoiceIntent.OPEN_APPOINTMENTS, confidence: 0.95 };
     }
-    if (this.matchKeywords(lower, ['health locker', 'my documents', 'డాక్యుమెంట్లు', 'स्वास्थ्य लॉकर'])) {
+    if (this.matchKeywords(lower, ['health locker', 'open health locker', 'డాక్యుమెంట్లు', 'स्वास्थ्य लॉकर'])) {
       return { intent: VoiceIntent.OPEN_HEALTH_LOCKER, confidence: 0.95 };
     }
     if (this.matchKeywords(lower, ['prescriptions', 'prescriptions list', 'ప్రిస్క్రిప్షన్లు', 'दवा पर्ची'])) {
@@ -122,6 +122,27 @@ export class VoiceCommandParser {
     }
 
     // 3. Information Retrieval Commands
+    if (this.matchKeywords(lower, ['show my health timeline', 'health timeline', 'my timeline', 'సమయక్రమం'])) {
+      return { intent: VoiceIntent.SHOW_MY_HEALTH_TIMELINE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my health overview', 'health overview', 'my health summary', 'ఆరోగ్య అవలోకనం'])) {
+      return { intent: VoiceIntent.SHOW_MY_HEALTH_OVERVIEW, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my vital trends', 'vital trends', 'vitals trend', 'మనుగడ సంకేతాల ట్రెండ్'])) {
+      return { intent: VoiceIntent.SHOW_MY_VITAL_TRENDS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my medications', 'my medications overview', 'నా ఔషధాలు'])) {
+      return { intent: VoiceIntent.SHOW_MY_MEDICATIONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my care plan', 'care plan progress', 'సంరక్షణ ప్రణాళిక'])) {
+      return { intent: VoiceIntent.SHOW_MY_CARE_PLAN, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my upcoming actions', 'action center', 'my pending actions', 'నా చర్యలు'])) {
+      return { intent: VoiceIntent.SHOW_MY_UPCOMING_ACTIONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my documents', 'organized documents', 'నా పత్రాలు'])) {
+      return { intent: VoiceIntent.SHOW_MY_DOCUMENTS, confidence: 0.95 };
+    }
     if (this.matchKeywords(lower, ['next appointment', 'upcoming appointment', 'నా రాబోయే ఆపాయింట్‌మెంట్', 'अगला अपॉइंटमेंट'])) {
       return { intent: VoiceIntent.SHOW_NEXT_APPOINTMENT, confidence: 0.96 };
     }

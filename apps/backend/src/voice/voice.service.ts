@@ -210,6 +210,83 @@ export class VoiceService {
           navigationTarget: `/dashboard/${user.role.toLowerCase()}?tab=appointments`,
         };
 
+      case VoiceIntent.SHOW_MY_HEALTH_TIMELINE:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your personal health timeline.',
+          displayText: 'Displaying your unified health timeline.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=timeline`,
+        };
+
+      case VoiceIntent.SHOW_MY_HEALTH_OVERVIEW:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying your personal health overview.',
+          displayText: 'Displaying your health overview.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=overview`,
+        };
+
+      case VoiceIntent.SHOW_MY_VITAL_TRENDS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Showing your vital trends.',
+          displayText: 'Displaying vital trends chart and history.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=vitals`,
+        };
+
+      case VoiceIntent.SHOW_MY_MEDICATIONS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your medication overview.',
+          displayText: 'Displaying active prescriptions and medication details.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=medications`,
+        };
+
+      case VoiceIntent.SHOW_MY_CARE_PLAN:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your care plan progress.',
+          displayText: 'Displaying active care plans and tasks.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=care-plan`,
+        };
+
+      case VoiceIntent.SHOW_MY_UPCOMING_ACTIONS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your action center.',
+          displayText: 'Displaying pending appointments, tasks, and actions.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=actions`,
+        };
+
+      case VoiceIntent.SHOW_MY_DOCUMENTS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your organized health locker documents.',
+          displayText: 'Displaying categorized health locker files.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=documents`,
+        };
+
       case VoiceIntent.SHOW_NEXT_APPOINTMENT: {
         let appointments = [];
         if (user.role === 'PATIENT') {

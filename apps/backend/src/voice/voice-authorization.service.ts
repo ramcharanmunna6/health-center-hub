@@ -63,6 +63,13 @@ export class VoiceAuthorizationService {
         VoiceIntent.SUMMARIZE_RECORD,
         VoiceIntent.SHOW_EMERGENCY_PROFILE,
         VoiceIntent.SHOW_MY_QUEUE_TOKEN,
+        VoiceIntent.SHOW_MY_HEALTH_TIMELINE,
+        VoiceIntent.SHOW_MY_HEALTH_OVERVIEW,
+        VoiceIntent.SHOW_MY_VITAL_TRENDS,
+        VoiceIntent.SHOW_MY_MEDICATIONS,
+        VoiceIntent.SHOW_MY_CARE_PLAN,
+        VoiceIntent.SHOW_MY_UPCOMING_ACTIONS,
+        VoiceIntent.SHOW_MY_DOCUMENTS,
         VoiceIntent.HELP,
       ];
 
