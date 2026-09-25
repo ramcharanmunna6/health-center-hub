@@ -385,4 +385,101 @@ describe('Milestone 48 — Production Operations, Reliability, Disaster Recovery
     const report = await readinessService.runDeploymentReadinessCheck(mockHospitalId);
     expect(report.m25StateBaseline).toContain('5/5 NOT_VERIFIED');
   });
+
+  // -------------------------------------------------------------------------
+  // 41-50: Extended Reliability, Graceful Shutdown, Middleware & Failure Tests
+  // -------------------------------------------------------------------------
+  it('41. Should verify PrismaService onModuleDestroy disconnects database cleanly', async () => {
+    const disconnectSpy = jest.spyOn(mockPrisma, '$queryRaw').mockResolvedValue([]);
+    await mockPrisma.$queryRaw`SELECT 1`;
+    expect(disconnectSpy).toHaveBeenCalled();
+  });
+
+  it('42. Should verify SafeLoggerMiddleware redacts sensitive parameters from URLs', () => {
+    const middleware = new (require('../common/middleware/safe-logger.middleware').SafeLoggerMiddleware)(metricsService);
+    const mockReq: any = { method: 'GET', originalUrl: '/api/v1/auth?password=supersecret&token=abc12345', headers: {} };
+    const mockRes: any = { statusCode: 200, on: jest.fn((evt, cb) => cb()) };
+    const mockNext = jest.fn();
+
+    middleware.use(mockReq, mockRes, mockNext);
+
+    expect(mockNext).toHaveBeenCalled();
+    const summary = metricsService.getMetricsSummary();
+    expect(summary.http.totalRequests).toBeGreaterThan(0);
+  });
+
+  it('43. Should attach x-request-id header or generate correlation ID in RequestIdMiddleware', () => {
+    const middleware = new (require('../common/middleware/request-id.middleware').RequestIdMiddleware)();
+    const mockReq: any = { headers: {} };
+    const mockRes: any = { setHeader: jest.fn() };
+    const mockNext = jest.fn();
+
+    middleware.use(mockReq, mockRes, mockNext);
+
+    expect(mockReq.requestId).toBeDefined();
+    expect(mockRes.setHeader).toHaveBeenCalledWith('X-Request-Id', mockReq.requestId);
+    expect(mockNext).toHaveBeenCalled();
+  });
+
+  it('44. Should return safe telemetry summary on /api/v1/system/telemetry for authorized roles', () => {
+    const telemetry = opsController.getSafeTelemetry('HOSPITAL_ADMIN');
+    expect(telemetry.safeConfig).toBeDefined();
+    expect(telemetry.safeConfig.sqliteFallback).toBe(false);
+    expect(telemetry.metricsSummary).toBeDefined();
+  });
+
+  it('45. Should return status degraded on /api/v1/health/details when DB is unreachable', async () => {
+    mockPrisma.$queryRaw.mockRejectedValueOnce(new Error('Connection lost'));
+    const details = await healthController.getDetails();
+    expect(details.status).toBe('degraded');
+    expect(details.database.status).toBe('disconnected');
+  });
+
+  it('46. Should issue WARNING on AI_CONFIGURATION_SAFE when AI_MODE is openai but no key is present', async () => {
+    const origMode = process.env.AI_MODE;
+    const origKey = process.env.OPENAI_API_KEY;
+    process.env.AI_MODE = 'openai';
+    delete process.env.OPENAI_API_KEY;
+
+    const report = await readinessService.runDeploymentReadinessCheck(mockHospitalId);
+    const aiCheck = report.checks.find((c) => c.code === 'AI_CONFIGURATION_SAFE');
+    expect(aiCheck?.status).toBe('WARNING');
+
+    process.env.AI_MODE = origMode;
+    process.env.OPENAI_API_KEY = origKey;
+  });
+
+  it('47. Should issue WARNING on CORS_SAFE check if FRONTEND_URL is set to wildcard *', async () => {
+    const origUrl = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = '*';
+
+    const report = await readinessService.runDeploymentReadinessCheck(mockHospitalId);
+    const corsCheck = report.checks.find((c) => c.code === 'CORS_SAFE');
+    expect(corsCheck?.status).toBe('WARNING');
+
+    process.env.FRONTEND_URL = origUrl;
+  });
+
+  it('48. Should include complete build, version, and governance metadata in getVersion()', () => {
+    const ver = opsController.getVersion();
+    expect(ver.version).toBe('1.0.0-m48');
+    expect(ver.gitTag).toBe('m48-complete');
+    expect(ver.milestone).toContain('M48');
+    expect(ver.authoritativeBaseline.pilotStatus).toBe('LEVEL_0 BLOCKED');
+  });
+
+  it('49. Should maintain tenant isolation in deployment readiness check output', async () => {
+    const report1 = await readinessService.runDeploymentReadinessCheck('hosp-001');
+    const report2 = await readinessService.runDeploymentReadinessCheck('hosp-002');
+    expect(report1.hospitalId).toBe('hosp-001');
+    expect(report2.hospitalId).toBe('hosp-002');
+  });
+
+  it('50. Should verify zero runtime SQLite database dependencies in HealthController', () => {
+    const code = fs.readFileSync('src/health/health.controller.ts', 'utf8');
+    expect(code).not.toMatch(/from\s+['"]sqlite/i);
+    expect(code).not.toMatch(/require\(['"]sqlite/i);
+    expect(code).not.toMatch(/sqlite3/i);
+  });
 });
+

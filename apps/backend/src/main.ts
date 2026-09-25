@@ -24,6 +24,11 @@ async function bootstrap() {
     logger.log(`Environment validated cleanly (Tier: ${validation.environment}, PilotMode: ${validation.isPilotModeEnabled})`);
   }
 
+  // Enforce production safety assertion in PRODUCTION and PILOT environments
+  if (validation.environment === 'PRODUCTION' || validation.environment === 'PILOT') {
+    envSafety.assertProductionSafety();
+  }
+
   // Enable CORS for frontend integration
   app.enableCors({
     origin: process.env.FRONTEND_URL || 'http://localhost:3000',
