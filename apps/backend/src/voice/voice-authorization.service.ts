@@ -127,6 +127,15 @@ export class VoiceAuthorizationService {
         VoiceIntent.EXPLAIN_DOCUMENT,
         VoiceIntent.SHOW_DEPARTMENT_QUEUE,
         VoiceIntent.SHOW_HOSPITAL_RESOURCES,
+        VoiceIntent.SHOW_MY_CLINICAL_WORKLIST,
+        VoiceIntent.SHOW_TODAYS_APPOINTMENTS,
+        VoiceIntent.SHOW_PATIENT_SUMMARY,
+        VoiceIntent.SHOW_PATIENT_TIMELINE,
+        VoiceIntent.SHOW_PATIENT_VITALS,
+        VoiceIntent.SHOW_PATIENT_SAFETY_ALERTS,
+        VoiceIntent.SHOW_PATIENT_CARE_PLAN,
+        VoiceIntent.SHOW_PENDING_REFERRALS,
+        VoiceIntent.SHOW_CLINICAL_TASKS,
         VoiceIntent.HELP,
       ];
 

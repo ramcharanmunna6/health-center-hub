@@ -8,6 +8,7 @@ import { QualityMetricsService } from './quality-metrics.service';
 import { ClinicalRiskService } from './clinical-risk.service';
 import { SafetyRemediationService } from './safety-remediation.service';
 import { AuditVerificationService } from './audit-verification.service';
+import { ClinicalWorkspaceService } from './clinical-workspace.service';
 import { ClinicalController } from './clinical.controller';
 import { CdsSafetyController } from './cds-safety.controller';
 import { ClinicalCopilotController } from './clinical-copilot.controller';
@@ -15,6 +16,7 @@ import { QualityMetricsController } from './quality-metrics.controller';
 import { ClinicalRiskController } from './clinical-risk.controller';
 import { SafetyRemediationController } from './safety-remediation.controller';
 import { AuditVerificationController } from './audit-verification.controller';
+import { ClinicalWorkspaceController } from './clinical-workspace.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { ConsentModule } from '../consent/consent.module';
@@ -30,6 +32,7 @@ import { CaregiversModule } from '../caregivers/caregivers.module';
     ClinicalRiskController,
     SafetyRemediationController,
     AuditVerificationController,
+    ClinicalWorkspaceController,
   ],
   providers: [
     MedicationSafetyService,
@@ -41,6 +44,7 @@ import { CaregiversModule } from '../caregivers/caregivers.module';
     ClinicalRiskService,
     SafetyRemediationService,
     AuditVerificationService,
+    ClinicalWorkspaceService,
   ],
   exports: [
     MedicationSafetyService,
@@ -52,6 +56,8 @@ import { CaregiversModule } from '../caregivers/caregivers.module';
     ClinicalRiskService,
     SafetyRemediationService,
     AuditVerificationService,
+    ClinicalWorkspaceService,
   ],
 })
 export class ClinicalModule {}
+

@@ -503,4 +503,26 @@ Health Center Hub is developed iteratively in distinct milestones:
 - [x] Comprehensive M51 Security & Patient Experience Test Suite (50 tests passing 100%, 2,247 full backend tests passing across 66 suites)
 - [x] Complete Documentation (`docs/m51-patient-experience.md`)
 
+---
+
+## 🚩 Milestone 52: Advanced Doctor & Clinical Workflow Intelligence (COMPLETED & VERIFIED)
+- [x] Unified Clinician Workspace Overview (`GET /api/v1/clinical-workspace/overview`) bringing together appointments, queue, pending clinical tasks, critical safety alerts, overdue care tasks, pending referrals, vitals, draft notes, and operational metrics
+- [x] Patient Clinical Snapshot (`GET /api/v1/clinical-workspace/patient/:id/summary`) providing a concise summary of permitted demographics, encounters, prescriptions, vitals, care plans, CDS alerts, adverse events, referrals, documents, and notes with data minimization and active consent check
+- [x] Longitudinal Clinical Timeline (`GET /api/v1/clinical-workspace/patient/:id/timeline`) aggregating chronological events with event type filtering, bounded date windows, pagination, and source attribution
+- [x] Clinical Priority Worklist (`GET /api/v1/clinical-workspace/worklist`) prioritizing workflow items (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`) based on CDS alerts, adverse events, care tasks, referrals, and note drafts without autonomous clinical decision-making
+- [x] Vital & Safety Surveillance Summary (`GET /api/v1/clinical-workspace/patient/:id/vitals`) displaying RPM telemetry, warning/critical status badges, active CDS alerts, adverse events, and direct links to evidence logs
+- [x] Clinical Consultation Preparation (`GET /api/v1/clinical-workspace/patient/:id/consultation-prep`) assembling pre-consultation summaries with clear separation of `SOURCE DATA` from `AI-GENERATED SUMMARY`
+- [x] AI Clinical Summary (`POST /api/v1/clinical-workspace/ai-summary`) providing advisory patient summaries with prompt injection defense, audit logging, and mandatory tag `[AI-GENERATED — HUMAN REVIEW REQUIRED]`
+- [x] Clinical Note Approval Workflow (`GET /api/v1/clinical-workspace/patient/:id/notes`, `POST /api/v1/clinical-workspace/notes/:draftId/approve`) maintaining strict human approval boundary where only authorized clinicians can review, edit, reject, or approve/finalize notes
+- [x] Care Plan & Referral Workflows (`GET /api/v1/clinical-workspace/patient/:id/care-plan`, `/referrals`) displaying active care plans, task progress, and inter-hospital referrals under patient consent scope
+- [x] Clinical Task Management & Safety Remediation Visibility (`GET /api/v1/clinical-workspace/tasks`, `/safety-remediation`) offering a task center for care tasks, M31 safety remediation tasks, and shift handovers with mandatory human verification
+- [x] Clinical Document Discovery (`GET /api/v1/clinical-workspace/patient/:id/documents`) categorizing health locker files with path sanitization
+- [x] Clinician Patient Search (`GET /api/v1/clinical-workspace/search-patients`) offering role-restricted (`DOCTOR`), tenant-isolated, consent-bound, anti-enumeration patient search
+- [x] Read-Only Voice Clinician Intelligence supporting 9 clinician intents (`SHOW_MY_CLINICAL_WORKLIST`, `SHOW_TODAYS_APPOINTMENTS`, `SHOW_PATIENT_SUMMARY`, `SHOW_PATIENT_TIMELINE`, `SHOW_PATIENT_VITALS`, `SHOW_PATIENT_SAFETY_ALERTS`, `SHOW_PATIENT_CARE_PLAN`, `SHOW_PENDING_REFERRALS`, `SHOW_CLINICAL_TASKS`)
+- [x] Accessible & Responsive UI (`DoctorClinicalWorkspacePanel.tsx`) integrated into Doctor Dashboard with keyboard navigation, semantic headings (`<h2>`, `<h3>`), and WCAG compliant contrast
+- [x] Authoritative M25 Governance Baseline Preservation: Gates remain **5/5 NOT_VERIFIED**, readiness **GATES_INCOMPLETE**, pilot **LEVEL_0 BLOCKED**
+- [x] Comprehensive M52 Security & Workflow Test Suite (32 tests passing 100%, 2,279 full backend tests passing across 67 suites)
+- [x] Complete Documentation (`docs/m52-clinical-workflow-intelligence.md`)
+
+
 

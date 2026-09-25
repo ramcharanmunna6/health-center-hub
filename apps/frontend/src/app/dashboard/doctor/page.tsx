@@ -30,6 +30,7 @@ import {
   Bot,
 } from 'lucide-react';
 import { DoctorAiWorkspace } from '../../../components/doctor/DoctorAiWorkspace';
+import { DoctorClinicalWorkspacePanel } from '../../../components/DoctorClinicalWorkspacePanel';
 
 export default function DoctorDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -407,6 +408,9 @@ export default function DoctorDashboard() {
             <button onClick={() => setSuccess('')}><X className="w-4 h-4" /></button>
           </div>
         )}
+
+        {/* M52 Doctor Clinical Workflow Intelligence Workspace */}
+        <DoctorClinicalWorkspacePanel />
 
         {/* Doctor Quick Actions Bar */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">

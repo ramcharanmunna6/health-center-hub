@@ -143,6 +143,35 @@ export class VoiceCommandParser {
     if (this.matchKeywords(lower, ['show my documents', 'organized documents', 'నా పత్రాలు'])) {
       return { intent: VoiceIntent.SHOW_MY_DOCUMENTS, confidence: 0.95 };
     }
+
+    // M52 Clinician Commands
+    if (this.matchKeywords(lower, ['show my clinical worklist', 'clinical worklist', 'my worklist', 'show worklist'])) {
+      return { intent: VoiceIntent.SHOW_MY_CLINICAL_WORKLIST, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ["today's appointments", 'todays appointments', 'appointments today', 'today schedule'])) {
+      return { intent: VoiceIntent.SHOW_TODAYS_APPOINTMENTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show patient summary', 'patient summary', 'patient clinical snapshot'])) {
+      return { intent: VoiceIntent.SHOW_PATIENT_SUMMARY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show patient timeline', 'patient timeline', 'longitudinal timeline'])) {
+      return { intent: VoiceIntent.SHOW_PATIENT_TIMELINE, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show patient vitals', 'patient vitals', 'vital signs summary'])) {
+      return { intent: VoiceIntent.SHOW_PATIENT_VITALS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show patient safety alerts', 'patient safety alerts', 'cds safety alerts'])) {
+      return { intent: VoiceIntent.SHOW_PATIENT_SAFETY_ALERTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show patient care plan', 'patient care plan'])) {
+      return { intent: VoiceIntent.SHOW_PATIENT_CARE_PLAN, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show pending referrals', 'pending referrals', 'referral requests'])) {
+      return { intent: VoiceIntent.SHOW_PENDING_REFERRALS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show clinical tasks', 'clinical tasks', 'my tasks'])) {
+      return { intent: VoiceIntent.SHOW_CLINICAL_TASKS, confidence: 0.95 };
+    }
     if (this.matchKeywords(lower, ['next appointment', 'upcoming appointment', 'నా రాబోయే ఆపాయింట్‌మెంట్', 'अगला अपॉइंटमेंट'])) {
       return { intent: VoiceIntent.SHOW_NEXT_APPOINTMENT, confidence: 0.96 };
     }

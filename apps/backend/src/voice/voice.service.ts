@@ -287,6 +287,105 @@ export class VoiceService {
           navigationTarget: `/dashboard/patient?tab=documents`,
         };
 
+      case VoiceIntent.SHOW_MY_CLINICAL_WORKLIST:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening your clinical worklist.',
+          displayText: 'Displaying prioritized clinical worklist items.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=worklist`,
+        };
+
+      case VoiceIntent.SHOW_TODAYS_APPOINTMENTS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: "Displaying today's appointments schedule.",
+          displayText: "Opening today's scheduled consultations.",
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=appointments`,
+        };
+
+      case VoiceIntent.SHOW_PATIENT_SUMMARY:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying patient clinical snapshot.',
+          displayText: 'Opening authorized patient snapshot overview.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=snapshot`,
+        };
+
+      case VoiceIntent.SHOW_PATIENT_TIMELINE:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening longitudinal clinical timeline.',
+          displayText: 'Displaying patient longitudinal health timeline.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=timeline`,
+        };
+
+      case VoiceIntent.SHOW_PATIENT_VITALS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying patient vital sign summary.',
+          displayText: 'Displaying telemetry vitals and safety threshold analysis.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=vitals`,
+        };
+
+      case VoiceIntent.SHOW_PATIENT_SAFETY_ALERTS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Showing patient safety and CDS alerts.',
+          displayText: 'Displaying active clinical decision support alerts.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=safety`,
+        };
+
+      case VoiceIntent.SHOW_PATIENT_CARE_PLAN:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying patient care plan and tasks.',
+          displayText: 'Opening active care plans and assigned tasks.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=careplan`,
+        };
+
+      case VoiceIntent.SHOW_PENDING_REFERRALS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening pending inter-hospital referrals.',
+          displayText: 'Displaying incoming and outgoing referral requests.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=referrals`,
+        };
+
+      case VoiceIntent.SHOW_CLINICAL_TASKS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening clinician task center.',
+          displayText: 'Displaying unified clinical tasks list.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/doctor?tab=workspace&section=tasks`,
+        };
+
       case VoiceIntent.SHOW_NEXT_APPOINTMENT: {
         let appointments = [];
         if (user.role === 'PATIENT') {
