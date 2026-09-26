@@ -136,6 +136,15 @@ export class VoiceAuthorizationService {
         VoiceIntent.SHOW_PATIENT_CARE_PLAN,
         VoiceIntent.SHOW_PENDING_REFERRALS,
         VoiceIntent.SHOW_CLINICAL_TASKS,
+        VoiceIntent.SHOW_HOSPITAL_OPERATIONS,
+        VoiceIntent.SHOW_DEPARTMENT_STATUS,
+        VoiceIntent.SHOW_QUEUE_STATUS,
+        VoiceIntent.SHOW_WAITING_TIMES,
+        VoiceIntent.SHOW_APPOINTMENT_CAPACITY,
+        VoiceIntent.SHOW_RESOURCE_STATUS,
+        VoiceIntent.SHOW_OPERATIONAL_ALERTS,
+        VoiceIntent.SHOW_OPERATIONAL_TRENDS,
+        VoiceIntent.SHOW_OPERATIONAL_PRESSURE,
         VoiceIntent.HELP,
       ];
 
@@ -165,13 +174,22 @@ export class VoiceAuthorizationService {
     }
 
     // 4. Hospital Staff & Hospital Admin Roles
-    if (role === UserRole.HOSPITAL_STAFF || role === UserRole.HOSPITAL_ADMIN) {
+    if (role === UserRole.HOSPITAL_STAFF || role === UserRole.HOSPITAL_ADMIN || (role as string) === 'SYSTEM_ADMIN') {
       const staffIntents = [
         VoiceIntent.OPEN_DASHBOARD,
         VoiceIntent.OPEN_APPOINTMENTS,
         VoiceIntent.SHOW_NEXT_APPOINTMENT,
         VoiceIntent.SHOW_DEPARTMENT_QUEUE,
         VoiceIntent.SHOW_HOSPITAL_RESOURCES,
+        VoiceIntent.SHOW_HOSPITAL_OPERATIONS,
+        VoiceIntent.SHOW_DEPARTMENT_STATUS,
+        VoiceIntent.SHOW_QUEUE_STATUS,
+        VoiceIntent.SHOW_WAITING_TIMES,
+        VoiceIntent.SHOW_APPOINTMENT_CAPACITY,
+        VoiceIntent.SHOW_RESOURCE_STATUS,
+        VoiceIntent.SHOW_OPERATIONAL_ALERTS,
+        VoiceIntent.SHOW_OPERATIONAL_TRENDS,
+        VoiceIntent.SHOW_OPERATIONAL_PRESSURE,
         VoiceIntent.HELP,
       ];
 

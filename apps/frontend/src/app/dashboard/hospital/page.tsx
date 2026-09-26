@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../lib/api';
 import { Building2, Users, Stethoscope, Clock, ShieldCheck, Activity, Calendar, Lock, ArrowRightLeft, Sparkles } from 'lucide-react';
 import { HospitalOperationsDashboard } from '../../../components/hospital/HospitalOperationsDashboard';
+import { HospitalOperationsIntelligenceDashboard } from '../../../components/HospitalOperationsIntelligenceDashboard';
 
 export default function HospitalDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -127,6 +128,9 @@ export default function HospitalDashboard() {
             Consent Gate Active
           </span>
         </div>
+
+        {/* Milestone 53: Advanced Hospital Operations & Resource Intelligence */}
+        <HospitalOperationsIntelligenceDashboard />
 
         {/* Milestone 8: Real-Time Operational Intelligence Dashboard */}
         <HospitalOperationsDashboard />

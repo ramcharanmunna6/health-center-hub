@@ -172,6 +172,35 @@ export class VoiceCommandParser {
     if (this.matchKeywords(lower, ['show clinical tasks', 'clinical tasks', 'my tasks'])) {
       return { intent: VoiceIntent.SHOW_CLINICAL_TASKS, confidence: 0.95 };
     }
+
+    // M53 Operational Commands
+    if (this.matchKeywords(lower, ['show hospital operations', 'hospital operations', 'operations overview'])) {
+      return { intent: VoiceIntent.SHOW_HOSPITAL_OPERATIONS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show department status', 'department status', 'department metrics'])) {
+      return { intent: VoiceIntent.SHOW_DEPARTMENT_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show queue status', 'queue status', 'hospital queue status'])) {
+      return { intent: VoiceIntent.SHOW_QUEUE_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show waiting times', 'waiting times', 'average wait time'])) {
+      return { intent: VoiceIntent.SHOW_WAITING_TIMES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show appointment capacity', 'appointment capacity', 'slot capacity'])) {
+      return { intent: VoiceIntent.SHOW_APPOINTMENT_CAPACITY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show resource status', 'resource status', 'bed status'])) {
+      return { intent: VoiceIntent.SHOW_RESOURCE_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show operational alerts', 'operational alerts', 'hospital alerts'])) {
+      return { intent: VoiceIntent.SHOW_OPERATIONAL_ALERTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show operational trends', 'operational trends', 'hospital trends'])) {
+      return { intent: VoiceIntent.SHOW_OPERATIONAL_TRENDS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show operational pressure', 'operational pressure', 'hospital pressure'])) {
+      return { intent: VoiceIntent.SHOW_OPERATIONAL_PRESSURE, confidence: 0.95 };
+    }
     if (this.matchKeywords(lower, ['next appointment', 'upcoming appointment', 'నా రాబోయే ఆపాయింట్‌మెంట్', 'अगला अपॉइंटमेंट'])) {
       return { intent: VoiceIntent.SHOW_NEXT_APPOINTMENT, confidence: 0.96 };
     }

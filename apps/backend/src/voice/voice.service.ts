@@ -386,6 +386,105 @@ export class VoiceService {
           navigationTarget: `/dashboard/doctor?tab=workspace&section=tasks`,
         };
 
+      case VoiceIntent.SHOW_HOSPITAL_OPERATIONS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying hospital operations command center.',
+          displayText: 'Opening unified hospital operational overview.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=operations`,
+        };
+
+      case VoiceIntent.SHOW_DEPARTMENT_STATUS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying department operational status.',
+          displayText: 'Opening department workload and capacity metrics.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=departments`,
+        };
+
+      case VoiceIntent.SHOW_QUEUE_STATUS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening queue status and token metrics.',
+          displayText: 'Displaying active hospital queues and waiting counts.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=queues`,
+        };
+
+      case VoiceIntent.SHOW_WAITING_TIMES:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying average and longest queue waiting times.',
+          displayText: 'Displaying waiting-time intelligence.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=wait-times`,
+        };
+
+      case VoiceIntent.SHOW_APPOINTMENT_CAPACITY:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying appointment slot capacity and utilization.',
+          displayText: 'Opening appointment capacity intelligence.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=capacity`,
+        };
+
+      case VoiceIntent.SHOW_RESOURCE_STATUS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying bed and resource utilization.',
+          displayText: 'Opening hospital resource availability metrics.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=resources`,
+        };
+
+      case VoiceIntent.SHOW_OPERATIONAL_ALERTS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening active operational alerts.',
+          displayText: 'Displaying hospital operational alerts list.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=alerts`,
+        };
+
+      case VoiceIntent.SHOW_OPERATIONAL_TRENDS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying historical operational trends.',
+          displayText: 'Opening bounded 24H and 7D operational trends.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=trends`,
+        };
+
+      case VoiceIntent.SHOW_OPERATIONAL_PRESSURE:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying overall hospital operational pressure summary.',
+          displayText: 'Opening operational pressure synthesis.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=pressure`,
+        };
+
       case VoiceIntent.SHOW_NEXT_APPOINTMENT: {
         let appointments = [];
         if (user.role === 'PATIENT') {
