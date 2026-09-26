@@ -38,6 +38,7 @@ export class VoiceService {
     transcript: string,
     language: VoiceLanguage = VoiceLanguage.ENGLISH,
     useDemoProvider = false,
+    privacyMode = false,
   ): Promise<VoiceResponse> {
     // Audit voice command received (do NOT log raw sensitive audio)
     await this.auditService.log({
@@ -120,7 +121,11 @@ export class VoiceService {
     }
 
     // 4. Execute Read-Only / Information Voice Command Directly
-    return this.executeDirectCommand(user, command, authResult.targetPatientId);
+    const res = await this.executeDirectCommand(user, command, authResult.targetPatientId);
+    if (privacyMode && res.spokenResponse) {
+      res.spokenResponse = 'Sensitive information is available in Privacy Mode.';
+    }
+    return res;
   }
 
   /**

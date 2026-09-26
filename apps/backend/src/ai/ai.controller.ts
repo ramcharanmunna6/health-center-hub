@@ -106,4 +106,11 @@ export class AiController {
   async getOperationalInsights(@Request() req: any) {
     return this.aiService.getOperationalInsights(req.user);
   }
+
+  @Post('orchestrated')
+  @Roles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.CAREGIVER, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
+  @ApiOperation({ summary: 'Unified M55 Orchestrated AI Assistant' })
+  async processOrchestratedAiRequest(@Request() req: any, @Body() dto: any) {
+    return this.aiService.processOrchestratedAiRequest(req.user, dto);
+  }
 }

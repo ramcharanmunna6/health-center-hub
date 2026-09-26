@@ -16,7 +16,7 @@ export class VoiceController {
   @Post('command')
   @ApiOperation({ summary: 'Parse and execute or stage a natural voice command' })
   async processCommand(@Request() req: any, @Body() dto: VoiceCommandDto) {
-    return this.voiceService.processCommand(req.user, dto.transcript, dto.language, dto.useDemoProvider);
+    return this.voiceService.processCommand(req.user, dto.transcript, dto.language, dto.useDemoProvider, dto.privacyMode);
   }
 
   @Post('confirm')

@@ -13,4 +13,8 @@ export class VoiceCommandDto {
   @IsOptional()
   @IsBoolean()
   useDemoProvider?: boolean = false;
+
+  @IsOptional()
+  @IsBoolean()
+  privacyMode?: boolean = false;
 }
