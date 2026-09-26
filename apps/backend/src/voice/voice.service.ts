@@ -485,6 +485,34 @@ export class VoiceService {
           navigationTarget: `/dashboard/hospital?tab=pressure`,
         };
 
+      case VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS:
+      case VoiceIntent.SHOW_MY_EXCHANGE_HISTORY:
+      case VoiceIntent.SHOW_MY_SHARING_STATUS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Displaying your data exchange requests and sharing history.',
+          displayText: 'Opening patient data exchange overview.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/patient?tab=exchange`,
+        };
+
+      case VoiceIntent.SHOW_PENDING_EXCHANGES:
+      case VoiceIntent.SHOW_FAILED_EXCHANGES:
+      case VoiceIntent.SHOW_INTEGRATION_STATUS:
+      case VoiceIntent.SHOW_IDENTITY_MATCH_STATUS:
+      case VoiceIntent.SHOW_EXCHANGE_READINESS:
+        return {
+          state: VoiceState.RESPONDING,
+          intent: command.intent,
+          spokenResponse: 'Opening interoperability exchange monitoring console.',
+          displayText: 'Displaying healthcare data exchange operations.',
+          language: command.language,
+          requiresConfirmation: false,
+          navigationTarget: `/dashboard/hospital?tab=interoperability-exchange`,
+        };
+
       case VoiceIntent.SHOW_NEXT_APPOINTMENT: {
         let appointments = [];
         if (user.role === 'PATIENT') {

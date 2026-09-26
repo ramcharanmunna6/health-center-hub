@@ -3,7 +3,10 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { InteroperabilityController } from './interoperability.controller';
 import { InteroperabilityService } from './interoperability.service';
+import { InteroperabilityExchangeController } from './interoperability-exchange.controller';
+import { InteroperabilityExchangeService } from './interoperability-exchange.service';
 import { FhirModule } from './fhir/fhir.module';
+import { CaregiversModule } from '../caregivers/caregivers.module';
 import { IdentityMatcherService } from './identity/identity-matcher.service';
 import { IntegrationLifecycleService } from './integrations/integration-lifecycle.service';
 import { PilotCohortService } from './integrations/pilot-cohort.service';
@@ -34,13 +37,14 @@ import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { AiModule } from '../ai/ai.module';
 
 /**
- * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 / M25 / M26 Interoperability & Pilot Execution Readiness Module
+ * M11 / M12 / M16 / M17 / M20 / M21 / M22 / M24 / M25 / M26 / M54 Interoperability & Exchange Module
  */
 @Module({
-  imports: [PrismaModule, AuditModule, FhirModule, AiModule],
-  controllers: [InteroperabilityController, GovernanceController, VitalsController],
+  imports: [PrismaModule, AuditModule, FhirModule, AiModule, CaregiversModule],
+  controllers: [InteroperabilityController, GovernanceController, VitalsController, InteroperabilityExchangeController],
   providers: [
     InteroperabilityService,
+    InteroperabilityExchangeService,
     IntegrationLifecycleService,
     PilotCohortService,
     PilotOnboardingService,
@@ -68,6 +72,7 @@ import { AiModule } from '../ai/ai.module';
   ],
   exports: [
     InteroperabilityService,
+    InteroperabilityExchangeService,
     IntegrationLifecycleService,
     PilotCohortService,
     PilotOnboardingService,

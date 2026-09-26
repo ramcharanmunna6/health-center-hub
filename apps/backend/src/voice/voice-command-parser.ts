@@ -201,6 +201,32 @@ export class VoiceCommandParser {
     if (this.matchKeywords(lower, ['show operational pressure', 'operational pressure', 'hospital pressure'])) {
       return { intent: VoiceIntent.SHOW_OPERATIONAL_PRESSURE, confidence: 0.95 };
     }
+
+    // M54 Interoperability & Data Exchange Intent Matching
+    if (this.matchKeywords(lower, ['show my exchange requests', 'my exchange requests', 'exchange requests'])) {
+      return { intent: VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my exchange history', 'exchange history', 'my sharing history'])) {
+      return { intent: VoiceIntent.SHOW_MY_EXCHANGE_HISTORY, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show my sharing status', 'sharing status', 'data sharing status'])) {
+      return { intent: VoiceIntent.SHOW_MY_SHARING_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show pending exchanges', 'pending exchanges', 'pending data requests'])) {
+      return { intent: VoiceIntent.SHOW_PENDING_EXCHANGES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show failed exchanges', 'failed exchanges', 'exchange errors'])) {
+      return { intent: VoiceIntent.SHOW_FAILED_EXCHANGES, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show integration status', 'integration status', 'integration health'])) {
+      return { intent: VoiceIntent.SHOW_INTEGRATION_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show identity match status', 'identity match status', 'patient link status'])) {
+      return { intent: VoiceIntent.SHOW_IDENTITY_MATCH_STATUS, confidence: 0.95 };
+    }
+    if (this.matchKeywords(lower, ['show exchange readiness', 'exchange readiness', 'data exchange readiness'])) {
+      return { intent: VoiceIntent.SHOW_EXCHANGE_READINESS, confidence: 0.95 };
+    }
     if (this.matchKeywords(lower, ['next appointment', 'upcoming appointment', 'నా రాబోయే ఆపాయింట్‌మెంట్', 'अगला अपॉइंटमेंट'])) {
       return { intent: VoiceIntent.SHOW_NEXT_APPOINTMENT, confidence: 0.96 };
     }

@@ -70,6 +70,9 @@ export class VoiceAuthorizationService {
         VoiceIntent.SHOW_MY_CARE_PLAN,
         VoiceIntent.SHOW_MY_UPCOMING_ACTIONS,
         VoiceIntent.SHOW_MY_DOCUMENTS,
+        VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS,
+        VoiceIntent.SHOW_MY_EXCHANGE_HISTORY,
+        VoiceIntent.SHOW_MY_SHARING_STATUS,
         VoiceIntent.HELP,
       ];
 
@@ -91,6 +94,8 @@ export class VoiceAuthorizationService {
         VoiceIntent.SHOW_PRESCRIPTIONS,
         VoiceIntent.EXPLAIN_PRESCRIPTION,
         VoiceIntent.SHOW_MY_QUEUE_TOKEN,
+        VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS,
+        VoiceIntent.SHOW_MY_SHARING_STATUS,
         VoiceIntent.HELP,
       ];
 
@@ -145,6 +150,14 @@ export class VoiceAuthorizationService {
         VoiceIntent.SHOW_OPERATIONAL_ALERTS,
         VoiceIntent.SHOW_OPERATIONAL_TRENDS,
         VoiceIntent.SHOW_OPERATIONAL_PRESSURE,
+        VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS,
+        VoiceIntent.SHOW_MY_EXCHANGE_HISTORY,
+        VoiceIntent.SHOW_MY_SHARING_STATUS,
+        VoiceIntent.SHOW_PENDING_EXCHANGES,
+        VoiceIntent.SHOW_FAILED_EXCHANGES,
+        VoiceIntent.SHOW_INTEGRATION_STATUS,
+        VoiceIntent.SHOW_IDENTITY_MATCH_STATUS,
+        VoiceIntent.SHOW_EXCHANGE_READINESS,
         VoiceIntent.HELP,
       ];
 
@@ -190,6 +203,14 @@ export class VoiceAuthorizationService {
         VoiceIntent.SHOW_OPERATIONAL_ALERTS,
         VoiceIntent.SHOW_OPERATIONAL_TRENDS,
         VoiceIntent.SHOW_OPERATIONAL_PRESSURE,
+        VoiceIntent.SHOW_MY_EXCHANGE_REQUESTS,
+        VoiceIntent.SHOW_MY_EXCHANGE_HISTORY,
+        VoiceIntent.SHOW_MY_SHARING_STATUS,
+        VoiceIntent.SHOW_PENDING_EXCHANGES,
+        VoiceIntent.SHOW_FAILED_EXCHANGES,
+        VoiceIntent.SHOW_INTEGRATION_STATUS,
+        VoiceIntent.SHOW_IDENTITY_MATCH_STATUS,
+        VoiceIntent.SHOW_EXCHANGE_READINESS,
         VoiceIntent.HELP,
       ];
 
