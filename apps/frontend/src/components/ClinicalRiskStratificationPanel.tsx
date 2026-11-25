@@ -1,89 +1,223 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiRequest } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 
-export function ClinicalRiskStratificationPanel() {
-  const [hospitalId, setHospitalId] = useState('hosp-1');
-  const [selectedPatientId, setSelectedPatientId] = useState('patient-demo-1');
-  const [loading, setLoading] = useState(false);
+interface CohortAssessment {
+  id: string;
+  patientId: string;
+  hospitalId: string;
+  news2Score: number;
+  mewsScore: number;
+  riskCategory: string;
+  contributingFactors: string;
+  recommendedAction: string;
+  isEscalated: boolean;
+  createdAt: string;
+  patient?: {
+    id: string;
+    fullName?: string;
+    gender?: string;
+  };
+}
+
+interface EscalationProtocol {
+  id: string;
+  patientId: string;
+  hospitalId: string;
+  triggerReason: string;
+  severity: string;
+  targetRole: string;
+  actionStatus: string;
+  createdAt: string;
+}
+
+interface CohortResponse {
+  hospitalId: string;
+  generatedAt: string;
+  totalEvaluatedPatients: number | string;
+  privacySuppressed: boolean;
+  stratificationCounts: {
+    CRITICAL: number | string;
+    HIGH: number | string;
+    MEDIUM: number | string;
+    LOW: number | string;
+  };
+  activeEscalationsCount: number;
+  activeEscalations: EscalationProtocol[];
+  cohortPatients: CohortAssessment[];
+}
+
+function parseFactors(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item));
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => String(item));
+      }
+    } catch {
+      return raw ? [raw] : [];
+    }
+  }
+  return [];
+}
+
+function formatStratificationCount(val: number | string | undefined): string {
+  if (val === undefined || val === null) return '—';
+  if (typeof val === 'number') {
+    return `${val} ${val === 1 ? 'Patient' : 'Patients'}`;
+  }
+  if (val === 'SUPPRESSED_PRIVACY_GUARD') {
+    return 'Suppressed (<5)';
+  }
+  return String(val);
+}
+
+export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: { hospitalId?: string }) {
+  const { user } = useAuth();
+  const authHospitalId = user?.doctor?.hospitalId || user?.staff?.hospitalId || '';
+  const [hospitalId, setHospitalId] = useState(propHospitalId || authHospitalId);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [cohortLoading, setCohortLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [cohortData, setCohortData] = useState<CohortResponse | null>(null);
   const [evalResult, setEvalResult] = useState<any>(null);
   const [aiTriageSummary, setAiTriageSummary] = useState<string | null>(null);
   const [fhirBundle, setFhirBundle] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<'TRIAGE' | 'ESCALATIONS' | 'AI_ADVISORY' | 'FHIR'>('TRIAGE');
 
-  // Synthetic cohort demonstration state
-  const demoCohort = [
-    { id: 'patient-demo-1', name: 'John Doe', news2: 8, category: 'CRITICAL', triggers: ['Systolic BP 88 mmHg', 'Hypoxemia SpO2 90%'] },
-    { id: 'patient-demo-2', name: 'Jane Smith', news2: 5, category: 'HIGH', triggers: ['Tachycardia 122 bpm'] },
-    { id: 'patient-demo-3', name: 'Robert Johnson', news2: 3, category: 'MEDIUM', triggers: ['Fever 38.8 C'] },
-    { id: 'patient-demo-4', name: 'Emily Davis', news2: 1, category: 'LOW', triggers: ['Low Temp 35.8 C'] },
-  ];
+  useEffect(() => {
+    const resolved = propHospitalId || authHospitalId;
+    if (resolved) {
+      setHospitalId(resolved);
+    }
+  }, [propHospitalId, authHospitalId]);
 
-  const [escalations, setEscalations] = useState([
-    { id: 'esc-101', patientId: 'patient-demo-1', patientName: 'John Doe', severity: 'CRITICAL', triggerReason: 'NEWS2 Score 8: Severe Hypotension & Hypoxemia', status: 'ACTIVE', time: '10 mins ago' },
-    { id: 'esc-102', patientId: 'patient-demo-2', patientName: 'Jane Smith', severity: 'HIGH', triggerReason: 'NEWS2 Score 5: Tachycardia 122 bpm', status: 'ACTIVE', time: '25 mins ago' },
-  ]);
+  const loadCohort = useCallback(async () => {
+    if (!hospitalId) {
+      setCohortData(null);
+      return;
+    }
 
-  const handleEvaluateRisk = () => {
-    setLoading(true);
-    setTimeout(() => {
-      const p = demoCohort.find((item) => item.id === selectedPatientId) || demoCohort[0];
-      setEvalResult({
-        patientId: p.id,
-        news2Score: p.news2,
-        mewsScore: Math.round(p.news2 * 0.7),
-        riskCategory: p.category,
-        contributingFactors: p.triggers,
-        recommendedAction: p.category === 'CRITICAL'
-          ? 'IMMEDIATE CLINICAL ESCALATION REQUIRED: Continuous monitoring and urgent physician review.'
-          : 'High risk alert: Nursing evaluation within 30 minutes.',
-        isEscalated: p.category === 'CRITICAL' || p.category === 'HIGH',
-      });
-      setLoading(false);
-    }, 600);
-  };
-
-  const handleGenerateAiTriage = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setAiTriageSummary(
-        `[AI CLINICAL TRIAGE ADVISORY] Patient ${selectedPatientId} deterioration risk: ${evalResult?.riskCategory || 'CRITICAL'}. Contributing factors: ${evalResult?.contributingFactors?.join(', ') || 'Systolic BP 88 mmHg, SpO2 90%'}. Recommendation: Verify fluid resuscitation, adjust O2 flow, and review current CDS safety alerts. [REQUIRES CLINICIAN REVIEW]`
+    setCohortLoading(true);
+    setError(null);
+    try {
+      const data: CohortResponse = await apiRequest(
+        `/v1/clinical-risk/cohort?hospitalId=${encodeURIComponent(hospitalId)}`
       );
-      setLoading(false);
-    }, 800);
+      setCohortData(data);
+      if (data.cohortPatients && data.cohortPatients.length > 0) {
+        setSelectedPatientId((prev) => prev || data.cohortPatients[0].patientId);
+      }
+    } catch (err: any) {
+      setCohortData(null);
+      setError(err?.message || 'Failed to load clinical risk stratification cohort.');
+    } finally {
+      setCohortLoading(false);
+    }
+  }, [hospitalId]);
+
+  useEffect(() => {
+    loadCohort();
+  }, [loadCohort]);
+
+  const handleEvaluateRisk = async () => {
+    if (!hospitalId || !selectedPatientId.trim()) {
+      setActionError('Hospital ID and Patient ID are required to evaluate risk.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const res = await apiRequest('/v1/clinical-risk/evaluate', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: selectedPatientId.trim(),
+          hospitalId,
+        }),
+      });
+      setEvalResult(res.assessment || res);
+      await loadCohort();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to evaluate patient risk score.');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  const handleExportFhir = () => {
-    setFhirBundle({
-      resourceType: 'Bundle',
-      type: 'collection',
-      timestamp: new Date().toISOString(),
-      entry: [
-        {
-          resource: {
-            resourceType: 'RiskAssessment',
-            id: 'risk-assessment-m30-01',
-            status: 'final',
-            subject: { reference: `Patient/${selectedPatientId}` },
-            occurrenceDateTime: new Date().toISOString(),
-            prediction: [
-              {
-                outcome: { text: evalResult?.riskCategory || 'CRITICAL' },
-                probabilityDecimal: (evalResult?.news2Score || 8) / 20,
-                rationale: 'NEWS2 Deterioration Protocol Triggered',
-              },
-            ],
-          },
-        },
-      ],
-    });
+  const handleGenerateAiTriage = async () => {
+    if (!hospitalId || !selectedPatientId.trim()) {
+      setActionError('Hospital ID and Patient ID are required for AI triage advisory.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const res = await apiRequest('/v1/clinical-risk/ai-triage-summary', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: selectedPatientId.trim(),
+          hospitalId,
+        }),
+      });
+      setAiTriageSummary(res.aiSummaryText || null);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to generate consent-bound AI triage summary.');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  const handleAcknowledgeEscalation = (id: string) => {
-    setEscalations((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'ACKNOWLEDGED' } : item))
-    );
+  const handleExportFhir = async () => {
+    if (!hospitalId || !selectedPatientId.trim()) {
+      setActionError('Hospital ID and Patient ID are required for FHIR R4 export.');
+      return;
+    }
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const res = await apiRequest(
+        `/v1/clinical-risk/patient/${encodeURIComponent(selectedPatientId.trim())}/fhir-export?hospitalId=${encodeURIComponent(hospitalId)}`
+      );
+      setFhirBundle(res);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to export FHIR R4 RiskAssessment bundle.');
+    } finally {
+      setActionLoading(false);
+    }
   };
+
+  const handleAcknowledgeEscalation = async (escalationId: string) => {
+    if (!hospitalId) return;
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      await apiRequest(`/v1/clinical-risk/escalation/${encodeURIComponent(escalationId)}/action`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          hospitalId,
+          actionStatus: 'ACKNOWLEDGED',
+          actionNotes: 'Acknowledged via clinical risk stratification panel',
+        }),
+      });
+      await loadCohort();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to acknowledge escalation.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const cohortPatients = cohortData?.cohortPatients || [];
+  const activeEscalations = cohortData?.activeEscalations || [];
+  const counts = cohortData?.stratificationCounts;
+  const evalFactors = evalResult ? parseFactors(evalResult.contributingFactors) : [];
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 text-slate-100 shadow-2xl space-y-6">
@@ -100,40 +234,85 @@ export function ClinicalRiskStratificationPanel() {
         </div>
         <div className="flex items-center gap-3">
           <label className="text-xs text-slate-400">Hospital Scope:</label>
-          <select
+          <input
+            type="text"
             value={hospitalId}
             onChange={(e) => setHospitalId(e.target.value)}
+            readOnly={Boolean(propHospitalId || authHospitalId)}
+            placeholder="Enter hospital ID"
             className="bg-slate-800 border border-slate-700 text-xs text-white rounded-md px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500"
+          />
+          <button
+            onClick={loadCohort}
+            disabled={cohortLoading || !hospitalId}
+            className="bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 px-3 py-1.5 rounded-md border border-slate-700 disabled:opacity-50"
           >
-            <option value="hosp-1">General Hospital Alpha (hosp-1)</option>
-            <option value="hosp-2">St. Jude Medical Center (hosp-2)</option>
-          </select>
+            {cohortLoading ? 'Loading...' : 'Refresh'}
+          </button>
         </div>
       </div>
+
+      {!hospitalId && (
+        <div className="bg-amber-950/40 border border-amber-800/60 rounded-lg p-4 text-xs text-amber-200">
+          No hospital scope is assigned to the current session. Provide a hospital ID to load risk stratification data.
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-rose-950/50 border border-rose-800 rounded-lg p-4 flex items-center justify-between text-xs text-rose-200">
+          <span>{error}</span>
+          <button
+            onClick={loadCohort}
+            className="bg-rose-800 hover:bg-rose-700 text-white px-3 py-1 rounded font-semibold"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="bg-rose-950/50 border border-rose-800 rounded-lg p-3 text-xs text-rose-200">
+          {actionError}
+        </div>
+      )}
+
+      {cohortData?.privacySuppressed && (
+        <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-amber-300">
+          Privacy guard active: cohort counts are suppressed when fewer than 5 evaluated patients exist in this hospital.
+        </div>
+      )}
 
       {/* Stratification KPI Banner */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-rose-950/40 border border-rose-800/40 rounded-lg p-4">
           <div className="text-xs text-rose-300 font-medium">Critical Risk (NEWS2 &ge; 7)</div>
-          <div className="text-2xl font-black text-rose-400 mt-1">1 Patient</div>
+          <div className="text-2xl font-black text-rose-400 mt-1">
+            {cohortLoading ? '...' : formatStratificationCount(counts?.CRITICAL)}
+          </div>
           <div className="text-[10px] text-rose-400/80 mt-1">Immediate Escalated Dispatch</div>
         </div>
 
         <div className="bg-amber-950/40 border border-amber-800/40 rounded-lg p-4">
           <div className="text-xs text-amber-300 font-medium">High Risk (NEWS2 5-6)</div>
-          <div className="text-2xl font-black text-amber-400 mt-1">1 Patient</div>
+          <div className="text-2xl font-black text-amber-400 mt-1">
+            {cohortLoading ? '...' : formatStratificationCount(counts?.HIGH)}
+          </div>
           <div className="text-[10px] text-amber-400/80 mt-1">Urgent Nursing Review (30m)</div>
         </div>
 
         <div className="bg-blue-950/40 border border-blue-800/40 rounded-lg p-4">
           <div className="text-xs text-blue-300 font-medium">Moderate Risk (NEWS2 3-4)</div>
-          <div className="text-2xl font-black text-blue-400 mt-1">1 Patient</div>
+          <div className="text-2xl font-black text-blue-400 mt-1">
+            {cohortLoading ? '...' : formatStratificationCount(counts?.MEDIUM)}
+          </div>
           <div className="text-[10px] text-blue-400/80 mt-1">4-Hour Vital Monitoring</div>
         </div>
 
         <div className="bg-emerald-950/40 border border-emerald-800/40 rounded-lg p-4">
           <div className="text-xs text-emerald-300 font-medium">Low Risk (NEWS2 0-2)</div>
-          <div className="text-2xl font-black text-emerald-400 mt-1">1 Patient</div>
+          <div className="text-2xl font-black text-emerald-400 mt-1">
+            {cohortLoading ? '...' : formatStratificationCount(counts?.LOW)}
+          </div>
           <div className="text-[10px] text-emerald-400/80 mt-1">Routine Telemetry</div>
         </div>
       </div>
@@ -155,9 +334,9 @@ export function ClinicalRiskStratificationPanel() {
           }`}
         >
           Active Safety Escalations
-          {escalations.filter((e) => e.status === 'ACTIVE').length > 0 && (
+          {activeEscalations.filter((e) => e.actionStatus === 'ACTIVE').length > 0 && (
             <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-              {escalations.filter((e) => e.status === 'ACTIVE').length}
+              {activeEscalations.filter((e) => e.actionStatus === 'ACTIVE').length}
             </span>
           )}
         </button>
@@ -183,25 +362,35 @@ export function ClinicalRiskStratificationPanel() {
       {activeTab === 'TRIAGE' && (
         <div className="space-y-6">
           <div className="bg-slate-850 border border-slate-800 rounded-lg p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-slate-200">Patient Triage Assessment Simulator</h3>
+            <h3 className="text-sm font-semibold text-slate-200">Patient Deterioration Risk Evaluator</h3>
             <div className="flex flex-col sm:flex-row items-center gap-4">
-              <select
-                value={selectedPatientId}
-                onChange={(e) => setSelectedPatientId(e.target.value)}
-                className="w-full sm:w-80 bg-slate-900 border border-slate-700 text-sm text-white rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500"
-              >
-                {demoCohort.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.category} - NEWS2 {p.news2})
-                  </option>
-                ))}
-              </select>
+              {cohortPatients.length > 0 ? (
+                <select
+                  value={selectedPatientId}
+                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  className="w-full sm:w-80 bg-slate-900 border border-slate-700 text-sm text-white rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                >
+                  {cohortPatients.map((p) => (
+                    <option key={p.patientId} value={p.patientId}>
+                      {p.patient?.fullName || p.patientId} ({p.riskCategory} - NEWS2 {p.news2Score})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={selectedPatientId}
+                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  placeholder="Enter patient ID to evaluate"
+                  className="w-full sm:w-80 bg-slate-900 border border-slate-700 text-sm text-white rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              )}
               <button
                 onClick={handleEvaluateRisk}
-                disabled={loading}
+                disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
                 className="w-full sm:w-auto bg-rose-600 hover:bg-rose-500 text-white font-medium px-5 py-2 rounded-md text-sm transition-all disabled:opacity-50"
               >
-                {loading ? 'Evaluating Telemetry...' : 'Evaluate Patient Risk Score'}
+                {actionLoading ? 'Evaluating Telemetry...' : 'Evaluate Patient Risk Score'}
               </button>
             </div>
           </div>
@@ -242,11 +431,15 @@ export function ClinicalRiskStratificationPanel() {
 
               <div>
                 <div className="text-xs text-slate-400 font-semibold">Contributing Physiological Triggers:</div>
-                <ul className="list-disc list-inside text-xs text-slate-300 mt-1 space-y-1">
-                  {evalResult.contributingFactors?.map((f: string, idx: number) => (
-                    <li key={idx}>{f}</li>
-                  ))}
-                </ul>
+                {evalFactors.length > 0 ? (
+                  <ul className="list-disc list-inside text-xs text-slate-300 mt-1 space-y-1">
+                    {evalFactors.map((f, idx) => (
+                      <li key={idx}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-500 mt-1">No acute physiological triggers recorded.</p>
+                )}
               </div>
 
               <div className="bg-rose-950/30 border border-rose-900/50 p-3 rounded text-xs text-rose-200">
@@ -261,38 +454,47 @@ export function ClinicalRiskStratificationPanel() {
       {activeTab === 'ESCALATIONS' && (
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-slate-200">Active Safety Escalation Protocols</h3>
-          <div className="space-y-3">
-            {escalations.map((esc) => (
-              <div
-                key={esc.id}
-                className="bg-slate-950 border border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-rose-400">{esc.severity}</span>
-                    <span className="text-xs text-slate-400">| Patient: {esc.patientName}</span>
-                    <span className="text-[10px] text-slate-500">({esc.time})</span>
+          {activeEscalations.length === 0 ? (
+            <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
+              No active clinical safety escalations for this hospital.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {activeEscalations.map((esc) => (
+                <div
+                  key={esc.id}
+                  className="bg-slate-950 border border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-rose-400">{esc.severity}</span>
+                      <span className="text-xs text-slate-400">| Patient: {esc.patientId}</span>
+                      <span className="text-[10px] text-slate-500">
+                        ({new Date(esc.createdAt).toLocaleString()})
+                      </span>
+                    </div>
+                    <div className="text-sm text-slate-200 font-medium mt-1">{esc.triggerReason}</div>
                   </div>
-                  <div className="text-sm text-slate-200 font-medium mt-1">{esc.triggerReason}</div>
-                </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  {esc.status === 'ACTIVE' ? (
-                    <button
-                      onClick={() => handleAcknowledgeEscalation(esc.id)}
-                      className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-1.5 rounded transition-all"
-                    >
-                      Acknowledge & Triage
-                    </button>
-                  ) : (
-                    <span className="text-xs font-semibold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1 rounded">
-                      ACKNOWLEDGED
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    {esc.actionStatus === 'ACTIVE' ? (
+                      <button
+                        onClick={() => handleAcknowledgeEscalation(esc.id)}
+                        disabled={actionLoading}
+                        className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-1.5 rounded transition-all disabled:opacity-50"
+                      >
+                        Acknowledge & Triage
+                      </button>
+                    ) : (
+                      <span className="text-xs font-semibold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1 rounded">
+                        {esc.actionStatus}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -303,10 +505,10 @@ export function ClinicalRiskStratificationPanel() {
             <h3 className="text-sm font-semibold text-slate-200">Consent-Bound AI Deterioration Triage Advisory</h3>
             <button
               onClick={handleGenerateAiTriage}
-              disabled={loading}
+              disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
               className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-2 rounded transition-all disabled:opacity-50"
             >
-              {loading ? 'Generating...' : 'Generate AI Shift Handover Summary'}
+              {actionLoading ? 'Generating...' : 'Generate AI Shift Handover Summary'}
             </button>
           </div>
 
@@ -324,7 +526,7 @@ export function ClinicalRiskStratificationPanel() {
             </div>
           ) : (
             <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
-              Click &quot;Generate AI Shift Handover Summary&quot; to request consent-bound PII-minimized deterioration triage.
+              Select or enter a patient ID and click &quot;Generate AI Shift Handover Summary&quot; to request consent-bound PII-minimized deterioration triage.
             </div>
           )}
         </div>
@@ -337,9 +539,10 @@ export function ClinicalRiskStratificationPanel() {
             <h3 className="text-sm font-semibold text-slate-200">FHIR R4 RiskAssessment Resource Bundle</h3>
             <button
               onClick={handleExportFhir}
-              className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium px-4 py-2 rounded border border-slate-700 transition-all"
+              disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
+              className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium px-4 py-2 rounded border border-slate-700 transition-all disabled:opacity-50"
             >
-              Generate FHIR Bundle
+              {actionLoading ? 'Exporting...' : 'Generate FHIR Bundle'}
             </button>
           </div>
 
@@ -349,7 +552,7 @@ export function ClinicalRiskStratificationPanel() {
             </pre>
           ) : (
             <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
-              Click &quot;Generate FHIR Bundle&quot; to inspect inter-hospital RiskAssessment JSON payload.
+              Select or enter a patient ID and click &quot;Generate FHIR Bundle&quot; to inspect inter-hospital RiskAssessment JSON payload.
             </div>
           )}
         </div>

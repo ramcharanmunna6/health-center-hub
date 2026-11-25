@@ -14,40 +14,27 @@ export interface UserProfile {
 
 interface AuthContextType {
   user: UserProfile | null;
-  token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<UserProfile>;
   register: (data: any) => Promise<UserProfile>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const savedToken = localStorage.getItem('hch_token');
-    if (savedToken) {
-      setToken(savedToken);
-      fetchCurrentProfile(savedToken);
-    } else {
-      setLoading(false);
-    }
+    fetchCurrentProfile();
   }, []);
 
-  const fetchCurrentProfile = async (jwtToken: string) => {
+  const fetchCurrentProfile = async () => {
     try {
-      const data = await apiRequest('/v1/auth/me', {
-        headers: { Authorization: `Bearer ${jwtToken}` },
-      });
+      const data = await apiRequest('/v1/auth/me');
       setUser(data);
-    } catch (err) {
-      console.error('Failed to load active session:', err);
-      localStorage.removeItem('hch_token');
-      setToken(null);
+    } catch {
       setUser(null);
     } finally {
       setLoading(false);
@@ -60,8 +47,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
 
-    localStorage.setItem('hch_token', data.accessToken);
-    setToken(data.accessToken);
     setUser(data.user);
     return data.user;
   };
@@ -72,20 +57,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify(formData),
     });
 
-    localStorage.setItem('hch_token', data.accessToken);
-    setToken(data.accessToken);
     setUser(data.user);
     return data.user;
   };
 
-  const logout = () => {
-    localStorage.removeItem('hch_token');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await apiRequest('/v1/auth/logout', { method: 'POST' });
+    } catch (err) {
+      console.error('Server logout request failed; clearing local session state:', err);
+    } finally {
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -24,7 +24,7 @@ export class DocumentsService {
     const patient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
     if (!patient) throw new NotFoundException('Patient record not found');
 
-    const { storageKey, fileName } = await this.fileStorageService.saveFile(file);
+    const { storageKey, fileName } = await this.fileStorageService.saveFile(file, patient.id);
 
     const docCategory = category && Object.values(DocumentCategory).includes(category as DocumentCategory)
       ? category
@@ -109,11 +109,42 @@ export class DocumentsService {
       details: `Document '${document.title}' file stream requested`,
     });
 
-    const fileStream = this.fileStorageService.getFileStream(document.storageKey);
+    const fileStream = await this.fileStorageService.getObjectStream(document.storageKey);
 
     return {
       document,
       fileStream,
+    };
+  }
+
+  async getSignedDownloadUrl(id: string, user: any, expiresInSeconds?: number) {
+    const document = await this.prisma.document.findUnique({
+      where: { id },
+      include: { patient: true },
+    });
+
+    if (!document) throw new NotFoundException('Document record not found');
+
+    await this.consentService.authorize(user, document.patientId, ConsentScope.DOCUMENTS);
+
+    const signedUrl = await this.fileStorageService.createSignedUrl(
+      document.storageKey,
+      expiresInSeconds,
+    );
+
+    await this.auditService.log({
+      actorId: user.id,
+      role: user.role,
+      action: 'DOCUMENT_SIGNED_URL_GENERATED',
+      resource: `DOCUMENT:${document.id}`,
+      details: `Short-lived signed download URL generated for '${document.title}'`,
+    });
+
+    return {
+      documentId: document.id,
+      fileName: document.fileName,
+      mimeType: document.mimeType,
+      signedUrl,
     };
   }
 }

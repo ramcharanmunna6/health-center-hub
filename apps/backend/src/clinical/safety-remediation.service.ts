@@ -74,6 +74,54 @@ export class SafetyRemediationService {
   }
 
   /**
+   * Retrieve safety remediation tasks, shift handovers, and latest audit evidence package for a hospital
+   */
+  async getSafetyDashboard(
+    hospitalId: string,
+    actorId: string,
+    actorRole: string,
+    actorHospitalId?: string,
+  ) {
+    this.verifyTenantAccess(hospitalId, actorId, actorRole, actorHospitalId);
+
+    const [tasks, handovers, latestEvidencePackage] = await Promise.all([
+      this.prisma.safetyRemediationTask.findMany({
+        where: { hospitalId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.clinicalShiftHandover.findMany({
+        where: { hospitalId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.auditEvidencePackage.findFirst({
+        where: { hospitalId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    await this.auditService.log({
+      actorId,
+      role: actorRole,
+      action: 'SAFETY_REMEDIATION_DASHBOARD_VIEW',
+      resource: `Hospital/${hospitalId}/SafetyRemediation`,
+      details: JSON.stringify({
+        hospitalId,
+        taskCount: tasks.length,
+        handoverCount: handovers.length,
+      }),
+    });
+
+    return {
+      hospitalId,
+      tasks,
+      handovers,
+      latestEvidencePackage,
+    };
+  }
+
+  /**
    * Create a structured safety remediation task
    */
   async createRemediationTask(

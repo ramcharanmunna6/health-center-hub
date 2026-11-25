@@ -5,35 +5,44 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceTraceGraphService } from './governance-trace-graph.service';
 
-@Controller('api/v1/governance-trace')
+@ApiTags('Governance Trace Graph')
+@Controller('v1/governance-trace')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceTraceGraphController {
   constructor(private readonly traceService: GovernanceTraceGraphService) {}
 
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'HOSPITAL', hid, uid, r);
   }
 
   @Get('gates')
   async getGatesTrace(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'GATE', 'ALL', uid, r);
   }
 
@@ -41,12 +50,13 @@ export class GovernanceTraceGraphController {
   async getGateTraceById(
     @Param('id') gateId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'GATE', gateId, uid, r);
   }
 
@@ -54,12 +64,13 @@ export class GovernanceTraceGraphController {
   async getControlTrace(
     @Param('id') controlId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'CONTROL', controlId, uid, r);
   }
 
@@ -67,12 +78,13 @@ export class GovernanceTraceGraphController {
   async getEvidenceTrace(
     @Param('id') evidenceId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'EVIDENCE', evidenceId, uid, r);
   }
 
@@ -80,12 +92,13 @@ export class GovernanceTraceGraphController {
   async getIncidentTrace(
     @Param('id') incidentId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'INCIDENT', incidentId, uid, r);
   }
 
@@ -93,12 +106,13 @@ export class GovernanceTraceGraphController {
   async getCapaTrace(
     @Param('id') capaId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.buildTraceGraph(hid, 'CAPA', capaId, uid, r);
   }
 
@@ -106,20 +120,22 @@ export class GovernanceTraceGraphController {
   async getControlAssuranceExplanation(
     @Param('id') controlId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.explainControlAssurance(hid, controlId, r);
   }
 
   @Get('broken-links')
   async getBrokenTraceabilityReport(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.getBrokenTraceabilityReport(hid, r);
   }
 
@@ -128,10 +144,11 @@ export class GovernanceTraceGraphController {
     @Param('entityType') entityType: string,
     @Param('entityId') entityId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.getAuditTrailReconstruction(hid, entityType, entityId, r);
   }
 
@@ -140,10 +157,11 @@ export class GovernanceTraceGraphController {
     @Param('entityType') entityType: string,
     @Param('entityId') entityId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.getEvidenceLineage(hid, entityId, r);
   }
 
@@ -155,12 +173,13 @@ export class GovernanceTraceGraphController {
       rootType: string;
       rootId: string;
     },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
     return this.traceService.buildTraceGraph(hid, body.rootType, body.rootId, uid, r);
   }
 
@@ -168,20 +187,22 @@ export class GovernanceTraceGraphController {
   async verifySnapshot(
     @Param('id') snapshotId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.verifySnapshotChecksum(hid, snapshotId, r);
   }
 
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.traceService.getAiTraceabilitySummary(hid, r);
   }
 }

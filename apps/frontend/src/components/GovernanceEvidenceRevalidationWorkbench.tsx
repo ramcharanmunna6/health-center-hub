@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 
 export interface ChangeEvent {
   id: string;
@@ -43,34 +44,19 @@ export function GovernanceEvidenceRevalidationWorkbench({ hospitalId = 'hosp-001
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [resChanges, resFreezes, resImpact] = await Promise.all([
-        fetch('/api/v1/governance-revalidation/changes', {
-          headers: { 'x-user-id': 'admin-1', 'x-user-role': 'HOSPITAL_ADMIN', 'x-hospital-id': hospitalId },
-        }),
-        fetch('/api/v1/governance-revalidation/freezes', {
-          headers: { 'x-user-id': 'admin-1', 'x-user-role': 'HOSPITAL_ADMIN', 'x-hospital-id': hospitalId },
-        }),
-        fetch('/api/v1/governance-revalidation/readiness-impact', {
-          headers: { 'x-user-id': 'admin-1', 'x-user-role': 'HOSPITAL_ADMIN', 'x-hospital-id': hospitalId },
-        }),
+      const [changes, freezes, impact] = await Promise.all([
+        apiRequest('/v1/governance-revalidation/changes'),
+        apiRequest('/v1/governance-revalidation/freezes'),
+        apiRequest('/v1/governance-revalidation/readiness-impact'),
       ]);
 
-      if (resChanges.ok) setChangeEvents(await resChanges.json());
-      if (resFreezes.ok) setActiveFreezes(await resFreezes.json());
-      if (resImpact.ok) setReadinessImpact(await resImpact.json());
+      setChangeEvents(changes);
+      setActiveFreezes(freezes);
+      setReadinessImpact(impact);
     } catch {
-      // Fallback synthetic state
       setChangeEvents([]);
       setActiveFreezes([]);
-      setReadinessImpact({
-        readinessImpactState: 'GATES_INCOMPLETE',
-        isFrozen: false,
-        activeFreezeCount: 0,
-        activeChangeCount: 0,
-        revalidationRequiredCount: 0,
-        disclaimer: 'Automated change detection and safety freeze do not constitute governance approval.',
-        pilotState: 'PILOT ACTIVATION BLOCKED — LEVEL_0 — Synthetic Baseline',
-      });
+      setReadinessImpact(null);
     } finally {
       setLoading(false);
     }
@@ -78,9 +64,8 @@ export function GovernanceEvidenceRevalidationWorkbench({ hospitalId = 'hosp-001
 
   const handleTriggerDetect = async () => {
     try {
-      await fetch('/api/v1/governance-revalidation/detect', {
+      await apiRequest('/v1/governance-revalidation/detect', {
         method: 'POST',
-        headers: { 'x-user-id': 'admin-1', 'x-user-role': 'HOSPITAL_ADMIN', 'x-hospital-id': hospitalId },
       });
       await fetchData();
     } catch (err) {
@@ -91,14 +76,8 @@ export function GovernanceEvidenceRevalidationWorkbench({ hospitalId = 'hosp-001
   const handleRevalidate = async (gateKey: string) => {
     if (!revalRationale.trim()) return;
     try {
-      await fetch(`/api/v1/governance-revalidation/gates/${gateKey}/revalidate`, {
+      await apiRequest(`/v1/governance-revalidation/gates/${gateKey}/revalidate`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({ rationale: revalRationale }),
       });
       setRevalidatingGate(null);
@@ -112,14 +91,8 @@ export function GovernanceEvidenceRevalidationWorkbench({ hospitalId = 'hosp-001
   const handleReleaseFreeze = async (freezeId: string) => {
     if (!freezeRationale.trim()) return;
     try {
-      await fetch(`/api/v1/governance-revalidation/freezes/${freezeId}/release`, {
+      await apiRequest(`/v1/governance-revalidation/freezes/${freezeId}/release`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({ rationale: freezeRationale }),
       });
       setSelectedFreezeId(null);

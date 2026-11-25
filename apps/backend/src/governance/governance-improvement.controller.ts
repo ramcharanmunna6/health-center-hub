@@ -5,10 +5,14 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
   HttpCode,
   HttpStatus,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceImprovementService,
   ProposePlanDto,
@@ -18,7 +22,10 @@ import {
   CreateLessonDto,
 } from './governance-improvement.service';
 
-@Controller('governance-improvement')
+@ApiTags('Governance Improvement')
+@Controller('v1/governance-improvement')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceImprovementController {
   constructor(
     private readonly improvementService: GovernanceImprovementService,
@@ -27,43 +34,56 @@ export class GovernanceImprovementController {
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getOverview(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getOverview(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('opportunities')
   async getOpportunities(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getOpportunities(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getOpportunities(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post('opportunities/detect')
   @HttpCode(HttpStatus.OK)
   async detectOpportunities(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.detectOpportunities(targetHospitalId, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.detectOpportunities(targetHospitalId, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Get('themes')
   async getRecurringThemes(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getRecurringThemes(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getRecurringThemes(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post('opportunities/:id/root-cause')
@@ -72,43 +92,57 @@ export class GovernanceImprovementController {
     @Param('id') opportunityId: string,
     @Query('hospitalId') hospitalId: string,
     @Body() dto: RootCauseReviewDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.recordRootCauseReview(opportunityId, targetHospitalId, dto, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.recordRootCauseReview(opportunityId, targetHospitalId, dto, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Get('plans')
   async getPlans(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getPlans(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getPlans(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('plans/:id')
   async getPlanById(
     @Param('id') planId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getPlanById(planId, targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getPlanById(planId, targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post('plans')
   async proposeImprovementPlan(
     @Body() dto: ProposePlanDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    return this.improvementService.proposeImprovementPlan(dto, userId, role, requestHospitalId || dto.hospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId || dto.hospitalId;
+    return this.improvementService.proposeImprovementPlan(dto, uid, urole, reqHosp);
   }
 
   @Post('plans/:id/approve')
@@ -116,12 +150,16 @@ export class GovernanceImprovementController {
   async approveImprovementPlan(
     @Param('id') planId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.approveImprovementPlan(planId, targetHospitalId, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.approveImprovementPlan(planId, targetHospitalId, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Post('plans/:id/reject')
@@ -130,32 +168,42 @@ export class GovernanceImprovementController {
     @Param('id') planId: string,
     @Query('hospitalId') hospitalId: string,
     @Body('rejectionReason') rejectionReason: string,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.rejectImprovementPlan(planId, targetHospitalId, rejectionReason, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.rejectImprovementPlan(planId, targetHospitalId, rejectionReason, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Post('plans/:id/tasks')
   async addTaskToPlan(
     @Param('id') planId: string,
     @Body() dto: CreateTaskDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
   ) {
-    return this.improvementService.addTaskToPlan(planId, dto, userId, role);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    return this.improvementService.addTaskToPlan(planId, dto, uid, urole);
   }
 
   @Get('controls')
   async getControls(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getControls(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getControls(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post('controls/:id/validate')
@@ -164,32 +212,43 @@ export class GovernanceImprovementController {
     @Param('id') planId: string,
     @Query('hospitalId') hospitalId: string,
     @Body() dto: ValidateControlDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.validateControl(planId, targetHospitalId, dto, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.validateControl(planId, targetHospitalId, dto, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Get('lessons')
   async getLessons(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getLessons(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getLessons(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post('lessons')
   async createInstitutionalLesson(
     @Body() dto: CreateLessonDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    return this.improvementService.createInstitutionalLesson(dto, userId, role, requestHospitalId || dto.hospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId || dto.hospitalId;
+    return this.improvementService.createInstitutionalLesson(dto, uid, urole, reqHosp);
   }
 
   @Post('lessons/:id/review')
@@ -198,31 +257,41 @@ export class GovernanceImprovementController {
     @Param('id') lessonId: string,
     @Query('hospitalId') hospitalId: string,
     @Body('confirm') confirm: boolean,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.reviewInstitutionalLesson(lessonId, targetHospitalId, confirm, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.reviewInstitutionalLesson(lessonId, targetHospitalId, confirm, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getAiSummary(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getAiSummary(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('gates')
   async getFiveGateMatrix(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.improvementService.getFiveGateMatrix(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.improvementService.getFiveGateMatrix(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 }

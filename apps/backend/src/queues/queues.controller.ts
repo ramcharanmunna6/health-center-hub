@@ -8,7 +8,7 @@ import { UpdateQueueStatusDto } from './dto/update-queue-status.dto';
 import { UpdateQueuePriorityDto } from './dto/update-queue-priority.dto';
 
 @ApiTags('Hospital Queues & Tokens')
-@Controller('queues')
+@Controller('v1/queues')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class QueuesController {

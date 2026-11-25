@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, FileText, Pill, Activity, ArrowUpRight, Filter, AlertCircle, ShieldCheck } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
 
 export interface TimelineEvent {
   id: string;
@@ -34,22 +35,11 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({ patientId 
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
       const params = new URLSearchParams();
       if (patientId) params.append('patientId', patientId);
       if (activeFilter !== 'ALL') params.append('filterType', activeFilter);
 
-      const res = await fetch(`/api/v1/timeline?${params.toString()}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to load patient medical timeline');
-      }
-
-      const data = await res.json();
+      const data = await apiRequest(`/v1/timeline?${params.toString()}`);
       setEvents(data);
     } catch (err: any) {
       setError(err.message || 'Error fetching timeline');

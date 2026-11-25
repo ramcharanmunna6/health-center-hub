@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../lib/api';
+import { apiRequest, API_BASE_URL } from '../../../lib/api';
 import {
   User,
   ShieldCheck,
@@ -143,8 +143,8 @@ export default function PatientDashboard() {
         apiRequest('/v1/documents'),
         apiRequest('/v1/hospitals'),
         apiRequest('/v1/doctors'),
-        apiRequest('/v1/consent/requests'),
-        apiRequest('/v1/consent/grants'),
+        apiRequest('/v1/access-requests'),
+        apiRequest('/v1/consents'),
         apiRequest('/v1/emergency-access/my-profile'),
         apiRequest('/v1/patients/me/access-history'),
         apiRequest('/v1/referrals/patient'),
@@ -382,7 +382,7 @@ export default function PatientDashboard() {
     setSuccess('');
 
     try {
-      await apiRequest(`/v1/consent/requests/${selectedRequest.id}/approve`, {
+      await apiRequest(`/v1/access-requests/${selectedRequest.id}/approve`, {
         method: 'POST',
         body: JSON.stringify({
           approvedScopes,
@@ -440,7 +440,7 @@ export default function PatientDashboard() {
     setError('');
     setSuccess('');
     try {
-      await apiRequest(`/v1/consent/requests/${requestId}/deny`, {
+      await apiRequest(`/v1/access-requests/${requestId}/deny`, {
         method: 'POST',
       });
       setSuccess('Access request denied.');
@@ -457,7 +457,7 @@ export default function PatientDashboard() {
     setError('');
     setSuccess('');
     try {
-      await apiRequest(`/v1/consent/grants/${consentId}/revoke`, {
+      await apiRequest(`/v1/consents/${consentId}/revoke`, {
         method: 'POST',
       });
       setSuccess('Active consent grant revoked successfully.');
@@ -584,10 +584,9 @@ export default function PatientDashboard() {
       formData.append('category', docCategory);
       formData.append('title', docTitle || selectedFile.name);
 
-      const token = localStorage.getItem('hch_token');
-      const response = await fetch('http://localhost:4000/api/v1/documents/upload', {
+      const response = await fetch(`${API_BASE_URL}/v1/documents/upload`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
         body: formData,
       });
 
@@ -605,9 +604,8 @@ export default function PatientDashboard() {
   };
 
   const handleDownloadDoc = (docId: string, fileName: string) => {
-    const token = localStorage.getItem('hch_token');
-    fetch(`http://localhost:4000/api/v1/documents/${docId}/download`, {
-      headers: { Authorization: `Bearer ${token}` },
+    fetch(`${API_BASE_URL}/v1/documents/${docId}/download`, {
+      credentials: 'include',
     })
       .then((res) => res.blob())
       .then((blob) => {

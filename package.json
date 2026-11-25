@@ -10,10 +10,14 @@
   "scripts": {
     "dev:backend": "npm run dev --workspace=apps/backend",
     "dev:frontend": "npm run dev --workspace=apps/frontend",
-    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev": "concurrently --kill-others -n \"BACKEND,FRONTEND\" -c \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "npm run build --workspace=apps/backend && npm run build --workspace=apps/frontend",
+    "start:backend": "npm run start --workspace=apps/backend",
+    "start:frontend": "npm run start --workspace=apps/frontend",
+    "start": "node -e \"const {spawn}=require('child_process');const b=spawn('npm',['run','start:backend'],{stdio:'inherit',shell:true});const f=spawn('npm',['run','start:frontend'],{stdio:'inherit',shell:true});const stop=()=>{b.kill('SIGTERM');f.kill('SIGTERM');};process.on('SIGINT',stop);process.on('SIGTERM',stop);b.on('exit',c=>{if(c)process.exit(c)});f.on('exit',c=>{if(c)process.exit(c)});\"",
     "test": "npm run test --workspace=apps/backend",
     "db:generate": "npm run db:generate --workspace=packages/database",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=packages/database",
     "db:push": "npm run db:push --workspace=packages/database",
     "db:seed": "npm run db:seed --workspace=packages/database"
   },

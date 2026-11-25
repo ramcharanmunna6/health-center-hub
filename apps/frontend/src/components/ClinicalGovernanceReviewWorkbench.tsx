@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -66,21 +67,11 @@ export const ClinicalGovernanceReviewWorkbench: React.FC<{ hospitalId?: string }
     setLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch(`/api/v1/governance-review/packages/${packageId}?hospitalId=${hospitalId}`, {
-        headers: {
-          'x-user-id': reviewerId,
-          'x-user-role': reviewerRole,
-          'x-hospital-id': hospitalId,
-        },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSummaryData(data);
-      } else {
-        setSummaryData(getSyntheticFallback(packageId, hospitalId));
-      }
-    } catch {
-      setSummaryData(getSyntheticFallback(packageId, hospitalId));
+      const data = await apiRequest(`/v1/governance-review/packages/${packageId}?hospitalId=${hospitalId}`);
+      setSummaryData(data);
+    } catch (err: any) {
+      setSummaryData(null);
+      setStatusMessage({ type: 'error', text: err.message || 'Failed to load governance review data.' });
     } finally {
       setLoading(false);
     }
@@ -105,31 +96,19 @@ export const ClinicalGovernanceReviewWorkbench: React.FC<{ hospitalId?: string }
     }
 
     try {
-      const res = await fetch(`/api/v1/governance-review/reviews/${reviewId}/findings`, {
+      await apiRequest(`/v1/governance-review/reviews/${reviewId}/findings`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': reviewerId,
-          'x-user-role': reviewerRole,
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           hospitalId,
           findingType,
           summary: findingSummary,
         }),
       });
-
-      if (res.ok) {
-        setStatusMessage({ type: 'success', text: `Finding [${findingType}] recorded successfully.` });
-        setFindingSummary('');
-        fetchSummary();
-      } else {
-        const err = await res.json();
-        setStatusMessage({ type: 'error', text: err.message || 'Failed to record finding.' });
-      }
-    } catch {
-      setStatusMessage({ type: 'error', text: 'Server communication error.' });
+      setStatusMessage({ type: 'success', text: `Finding [${findingType}] recorded successfully.` });
+      setFindingSummary('');
+      fetchSummary();
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Failed to record finding.' });
     }
   };
 
@@ -146,32 +125,20 @@ export const ClinicalGovernanceReviewWorkbench: React.FC<{ hospitalId?: string }
     }
 
     try {
-      const res = await fetch(`/api/v1/governance-review/reviews/${reviewId}/evidence-requests`, {
+      await apiRequest(`/v1/governance-review/reviews/${reviewId}/evidence-requests`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': reviewerId,
-          'x-user-role': reviewerRole,
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           hospitalId,
           requestDescription: requestDesc,
           reason: requestReason,
         }),
       });
-
-      if (res.ok) {
-        setStatusMessage({ type: 'success', text: 'Evidence request submitted.' });
-        setRequestDesc('');
-        setRequestReason('');
-        fetchSummary();
-      } else {
-        const err = await res.json();
-        setStatusMessage({ type: 'error', text: err.message || 'Evidence request failed.' });
-      }
-    } catch {
-      setStatusMessage({ type: 'error', text: 'Server error.' });
+      setStatusMessage({ type: 'success', text: 'Evidence request submitted.' });
+      setRequestDesc('');
+      setRequestReason('');
+      fetchSummary();
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Evidence request failed.' });
     }
   };
 
@@ -188,14 +155,8 @@ export const ClinicalGovernanceReviewWorkbench: React.FC<{ hospitalId?: string }
     }
 
     try {
-      const res = await fetch(`/api/v1/governance-review/reviews/${reviewId}/decision`, {
+      const data = await apiRequest(`/v1/governance-review/reviews/${reviewId}/decision`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': reviewerId,
-          'x-user-role': reviewerRole,
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           hospitalId,
           decision,
@@ -203,41 +164,24 @@ export const ClinicalGovernanceReviewWorkbench: React.FC<{ hospitalId?: string }
           evidenceReference: evidenceRef,
         }),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setStatusMessage({ type: 'success', text: `Human sign-off [${decision}] recorded! M25 Governance Status updated to ${data.m25GateStatus}.` });
-        setRationale('');
-        fetchSummary();
-      } else {
-        const err = await res.json();
-        setStatusMessage({ type: 'error', text: err.message || 'Sign-off failed.' });
-      }
-    } catch {
-      setStatusMessage({ type: 'error', text: 'Server communication error.' });
+      setStatusMessage({ type: 'success', text: `Human sign-off [${decision}] recorded! M25 Governance Status updated to ${data.m25GateStatus}.` });
+      setRationale('');
+      fetchSummary();
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Sign-off failed.' });
     }
   };
 
   const handleGenerateAiSummary = async () => {
     setGeneratingAi(true);
     try {
-      const res = await fetch(`/api/v1/governance-review/packages/${packageId}/gates/${selectedGate}/ai-summary?hospitalId=${hospitalId}`, {
+      const data = await apiRequest(`/v1/governance-review/packages/${packageId}/gates/${selectedGate}/ai-summary?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': reviewerId,
-          'x-user-role': reviewerRole,
-          'x-hospital-id': hospitalId,
-        },
       });
-      if (res.ok) {
-        const data = await res.json();
-        setAiSummary(data.summary);
-      } else {
-        setAiSummary(`[AI-GENERATED — HUMAN REVIEW REQUIRED]\nAdministrative synthesis for gate ${selectedGate}: Package SHA-256 checksum is valid. Human reviewer sign-off is pending formal sign-off submission.`);
-      }
-    } catch {
-      setAiSummary(`[AI-GENERATED — HUMAN REVIEW REQUIRED]\nAdministrative synthesis for gate ${selectedGate}: Package SHA-256 checksum is valid. Human reviewer sign-off is pending formal sign-off submission.`);
+      setAiSummary(data.summary);
+    } catch (err: any) {
+      setAiSummary(null);
+      setStatusMessage({ type: 'error', text: err.message || 'Failed to generate AI review summary.' });
     } finally {
       setGeneratingAi(false);
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 
 export interface GovernanceIncidentItem {
   id: string;
@@ -54,48 +55,20 @@ export function GovernanceIncidentExecutiveDashboard({ hospitalId = 'hosp-001' }
   const fetchDashboard = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/governance-incidents/dashboard', {
-        headers: { 'x-user-id': 'admin-1', 'x-user-role': 'HOSPITAL_ADMIN', 'x-hospital-id': hospitalId },
-      });
-      if (res.ok) {
-        setDashboardData(await res.json());
-      } else {
-        setDashboardData(getSyntheticBaseline(hospitalId));
-      }
+      const data = await apiRequest('/v1/governance-incidents/dashboard');
+      setDashboardData(data);
     } catch {
-      setDashboardData(getSyntheticBaseline(hospitalId));
+      setDashboardData(null);
     } finally {
       setLoading(false);
     }
   };
 
-  const getSyntheticBaseline = (hId: string): DashboardData => ({
-    hospitalId: hId,
-    executiveOverview: {
-      openIncidentsCount: 0,
-      criticalIncidentsCount: 0,
-      highIncidentsCount: 0,
-      overdueIncidentsCount: 0,
-      activeFreezesCount: 0,
-    },
-    fiveGateStatus: {
-      EXECUTIVE_SPONSOR: { gateKey: 'EXECUTIVE_SPONSOR', openIncidentCount: 0, hasCriticalIncident: false, isFrozen: false },
-      LEGAL_DSA_DPA: { gateKey: 'LEGAL_DSA_DPA', openIncidentCount: 0, hasCriticalIncident: false, isFrozen: false },
-      DPO_PRIVACY: { gateKey: 'DPO_PRIVACY', openIncidentCount: 0, hasCriticalIncident: false, isFrozen: false },
-      CLINICAL_GOVERNANCE: { gateKey: 'CLINICAL_GOVERNANCE', openIncidentCount: 0, hasCriticalIncident: false, isFrozen: false },
-      DBA_BACKUP_RECOVERY: { gateKey: 'DBA_BACKUP_RECOVERY', openIncidentCount: 0, hasCriticalIncident: false, isFrozen: false },
-    },
-    incidents: [],
-    disclaimer: 'Operational incident status does not constitute governance approval. Safety freezes remain controlled by M36.',
-    pilotState: 'PILOT ACTIVATION BLOCKED — LEVEL_0 — Synthetic Baseline',
-    retrievedAt: new Date().toISOString(),
-  });
-
   const handleExecuteAction = async () => {
     if (!selectedIncident || !actionType) return;
     try {
       const incId = selectedIncident.id;
-      let url = `/api/v1/governance-incidents/${incId}/${actionType}`;
+      const url = `/v1/governance-incidents/${incId}/${actionType}`;
       let method = 'POST';
       let body: any = {};
 
@@ -103,33 +76,22 @@ export function GovernanceIncidentExecutiveDashboard({ hospitalId = 'hosp-001' }
         method = 'PATCH';
       } else if (actionType === 'assign') {
         method = 'PATCH';
-        body = { ownerId: actionInput || 'admin-1', ownerRole: assignRole };
+        body = { ownerId: actionInput, ownerRole: assignRole };
       } else if (actionType === 'resolve') {
         body = { resolutionSummary: actionInput };
       } else if (actionType === 'close') {
         body = { closureNotes: actionInput || 'Resolved and verified' };
       }
 
-      const res = await fetch(url, {
+      await apiRequest(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
         body: Object.keys(body).length ? JSON.stringify(body) : undefined,
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        alert(err.message || 'Operation failed');
-      } else {
-        setSelectedIncident(null);
-        setActionType(null);
-        setActionInput('');
-        await fetchDashboard();
-      }
+      setSelectedIncident(null);
+      setActionType(null);
+      setActionInput('');
+      await fetchDashboard();
     } catch (err: any) {
       alert(err.message || 'Failed to execute operation');
     }

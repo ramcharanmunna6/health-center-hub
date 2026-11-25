@@ -2,13 +2,20 @@ import {
   Controller,
   Get,
   Query,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { QualityMetricsService, TimeWindow } from './quality-metrics.service';
 
-@Controller('api/v1/quality-metrics')
+@ApiTags('Quality Metrics & Population Health')
+@Controller('v1/quality-metrics')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class QualityMetricsController {
   constructor(private readonly qualityMetricsService: QualityMetricsService) {}
 
@@ -20,36 +27,65 @@ export class QualityMetricsController {
     return window as TimeWindow;
   }
 
+  private resolveAuth(actorOrReq: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
+    if (actorOrReq?.user) {
+      const u = actorOrReq.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (actorOrReq && typeof actorOrReq === 'object' && (actorOrReq.userId || actorOrReq.role || actorOrReq.id)) {
+      return {
+        userId: actorOrReq.userId || actorOrReq.id || fallbackUserId,
+        role: actorOrReq.role || fallbackRole,
+        hospitalId: actorOrReq.doctor?.hospitalId || actorOrReq.staff?.hospitalId || actorOrReq.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (typeof actorOrReq === 'string') {
+      return {
+        userId: actorOrReq,
+        role: fallbackRole,
+        hospitalId: fallbackHospitalId,
+      };
+    }
+    return {
+      userId: fallbackUserId,
+      role: fallbackRole,
+      hospitalId: fallbackHospitalId,
+    };
+  }
+
   /**
    * Unified Quality Metrics & Population Health Endpoint
    */
   @Get()
   async getQualityMetrics(
-    actorOrUser?: any,
+    @Request() reqOrActor?: any,
     hospitalId?: string,
     window?: string,
-    @Headers('x-user-id') headerUserId?: string,
-    @Headers('x-user-role') headerUserRole?: string,
-    @Headers('x-hospital-id') headerHospitalId?: string,
+    headerUserId?: string,
+    headerUserRole?: string,
+    headerHospitalId?: string,
   ) {
-    let userId = headerUserId;
-    let role = headerUserRole;
-    let actorHospitalId = headerHospitalId;
-
-    if (actorOrUser && typeof actorOrUser === 'object' && (actorOrUser.userId || actorOrUser.role)) {
-      userId = actorOrUser.userId;
-      role = actorOrUser.role;
-      actorHospitalId = actorOrUser.hospitalId;
-    } else if (typeof actorOrUser === 'string' && !hospitalId) {
-      hospitalId = actorOrUser;
+    const auth = this.resolveAuth(reqOrActor, headerUserId, headerUserRole, headerHospitalId);
+    let targetHospitalId = hospitalId || auth.hospitalId;
+    if (!targetHospitalId && typeof reqOrActor === 'string') {
+      targetHospitalId = reqOrActor;
     }
 
-    if (!userId || !role) {
+    if (!auth.userId || !auth.role) {
       throw new ForbiddenException('Unauthenticated request or missing required role.');
     }
 
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.qualityMetricsService.getQualityMetrics(targetHospitalId, window, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getQualityMetrics(
+      targetHospitalId || 'hosp-1',
+      window,
+      auth.userId,
+      auth.role,
+      auth.hospitalId,
+    );
   }
 
   /**
@@ -59,16 +95,18 @@ export class QualityMetricsController {
   async getSummaryMetrics(
     @Query('hospitalId') hospitalId?: string,
     @Query('window') window?: string,
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getSummaryMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getSummaryMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -76,28 +114,20 @@ export class QualityMetricsController {
    */
   @Get('executive-summary')
   async getExecutiveSummary(
-    actorOrUser?: any,
+    @Request() reqOrActor?: any,
     hospitalId?: string,
-    @Headers('x-user-id') headerUserId?: string,
-    @Headers('x-user-role') headerUserRole?: string,
-    @Headers('x-hospital-id') headerHospitalId?: string,
+    headerUserId?: string,
+    headerUserRole?: string,
+    headerHospitalId?: string,
   ) {
-    let userId = headerUserId;
-    let role = headerUserRole;
-    let actorHospitalId = headerHospitalId;
+    const auth = this.resolveAuth(reqOrActor, headerUserId, headerUserRole, headerHospitalId);
 
-    if (actorOrUser && typeof actorOrUser === 'object' && (actorOrUser.userId || actorOrUser.role)) {
-      userId = actorOrUser.userId;
-      role = actorOrUser.role;
-      actorHospitalId = actorOrUser.hospitalId;
-    }
-
-    if (!userId || !role) {
+    if (!auth.userId || !auth.role) {
       throw new ForbiddenException('Unauthenticated request or missing required role.');
     }
 
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    const metrics = await this.qualityMetricsService.getQualityMetrics(targetHospitalId, '30D', userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    const metrics = await this.qualityMetricsService.getQualityMetrics(targetHospitalId, '30D', auth.userId, auth.role, auth.hospitalId);
     return {
       activeRpmPatients: metrics.cohortSize,
       vitalCompliancePercentage: metrics.patientVitalsSummary.complianceRatePercentage,
@@ -115,16 +145,18 @@ export class QualityMetricsController {
   async getRpmMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getRpmMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getRpmMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -134,16 +166,18 @@ export class QualityMetricsController {
   async getSafetyMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getSafetyMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getSafetyMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -153,16 +187,18 @@ export class QualityMetricsController {
   async getCarePlanMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getCarePlanMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getCarePlanMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -172,16 +208,18 @@ export class QualityMetricsController {
   async getReferralMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getReferralMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getReferralMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -191,16 +229,18 @@ export class QualityMetricsController {
   async getAiWorkflowMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getAiWorkflowMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getAiWorkflowMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -210,16 +250,18 @@ export class QualityMetricsController {
   async getDataQualityMetrics(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getDataQualityMetrics({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getDataQualityMetrics({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -229,15 +271,17 @@ export class QualityMetricsController {
   async getAiMetricsSummary(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
     const validWindow = this.validateWindow(window);
-    return this.qualityMetricsService.getAiMetricsSummary({ hospitalId: targetHospitalId, window: validWindow }, userId, role, actorHospitalId);
+    return this.qualityMetricsService.getAiMetricsSummary({ hospitalId: targetHospitalId, window: validWindow }, auth.userId, auth.role, auth.hospitalId);
   }
 }

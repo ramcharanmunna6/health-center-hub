@@ -35,11 +35,19 @@ export class RejectGateDto {
 }
 
 @ApiTags('Governance Approval & Live Pilot Readiness (M25)')
-@Controller('governance')
+@Controller('v1/governance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class GovernanceController {
   constructor(private readonly governanceService: GovernanceReadinessService) {}
+
+  private resolveActorHospitalId(user: any): string | undefined {
+    const hospitalId = user?.hospitalId || user?.doctor?.hospitalId || user?.staff?.hospitalId;
+    if (!hospitalId && user?.role !== 'SYSTEM_ADMIN') {
+      throw new ForbiddenException('Authenticated user has no assigned hospital scope.');
+    }
+    return hospitalId;
+  }
 
   @Get('gates')
   @Roles(UserRole.HOSPITAL_ADMIN, 'SYSTEM_ADMIN' as any, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF)
@@ -47,7 +55,7 @@ export class GovernanceController {
   @ApiQuery({ name: 'hospitalId', required: false, example: 'default-hospital-1' })
   async getGates(@Query('hospitalId') hospitalId: string = 'default-hospital-1', @Request() req: any) {
     const user = req.user;
-    return this.governanceService.getGates(hospitalId, user.hospitalId, user.role);
+    return this.governanceService.getGates(hospitalId, this.resolveActorHospitalId(user), user.role);
   }
 
   @Get('gates/:id')
@@ -55,7 +63,11 @@ export class GovernanceController {
   @ApiOperation({ summary: 'Get a specific governance gate by ID' })
   async getGateById(@Param('id') id: string, @Query('hospitalId') hospitalId?: string, @Request() req?: any) {
     const user = req?.user;
-    return this.governanceService.getGateById(id, user?.hospitalId || hospitalId);
+    const actorHospitalId = this.resolveActorHospitalId(user);
+    if (actorHospitalId && user?.role !== 'SYSTEM_ADMIN' && hospitalId && actorHospitalId !== hospitalId) {
+      throw new ForbiddenException(`Cross-tenant governance access from ${actorHospitalId} to ${hospitalId} is strictly denied.`);
+    }
+    return this.governanceService.getGateById(id, actorHospitalId || hospitalId);
   }
 
   @Post('gates/:id/evidence')
@@ -74,7 +86,7 @@ export class GovernanceController {
       dto,
       user.userId || user.id,
       user.role,
-      user.hospitalId,
+      this.resolveActorHospitalId(user),
     );
   }
 
@@ -94,7 +106,7 @@ export class GovernanceController {
       dto,
       user.userId || user.id,
       user.role,
-      user.hospitalId,
+      this.resolveActorHospitalId(user),
     );
   }
 
@@ -114,7 +126,7 @@ export class GovernanceController {
       dto.reason,
       user.userId || user.id,
       user.role,
-      user.hospitalId,
+      this.resolveActorHospitalId(user),
     );
   }
 
@@ -127,7 +139,7 @@ export class GovernanceController {
     @Request() req: any,
   ) {
     const user = req.user;
-    return this.governanceService.evaluateM25Readiness(hospitalId, user.hospitalId, user.role);
+    return this.governanceService.evaluateM25Readiness(hospitalId, this.resolveActorHospitalId(user), user.role);
   }
 
   @Post('level1/activate')
@@ -142,7 +154,7 @@ export class GovernanceController {
       hospitalId,
       user.userId || user.id,
       user.role,
-      user.hospitalId,
+      this.resolveActorHospitalId(user),
     );
   }
 }

@@ -20,9 +20,9 @@ export const HospitalOperationsDashboard: React.FC = () => {
     setLoading(true);
     try {
       const [metricsData, queueData, resourceData] = await Promise.all([
-        apiRequest('/api/v1/operations/dashboard'),
-        apiRequest('/api/v1/queues'),
-        apiRequest('/api/v1/resources'),
+        apiRequest('/v1/operations/dashboard'),
+        apiRequest('/v1/queues'),
+        apiRequest('/v1/resources'),
       ]);
       setMetrics(metricsData);
       setQueues(queueData || []);
@@ -37,7 +37,7 @@ export const HospitalOperationsDashboard: React.FC = () => {
   const handleFetchAiInsights = async () => {
     setAiLoading(true);
     try {
-      const res = await apiRequest('/api/v1/ai/operational-insights', { method: 'POST' });
+      const res = await apiRequest('/v1/ai/operational-insights', { method: 'POST' });
       setAiInsight(res);
     } catch (err) {
       console.error('Failed to generate operational AI insights', err);

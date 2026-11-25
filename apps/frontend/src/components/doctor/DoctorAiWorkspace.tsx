@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Stethoscope, AlertTriangle, CheckCircle, ShieldCheck, RefreshCw, FileText, AlertOctagon } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
 
 interface MedicationAlert {
   id: string;
@@ -37,31 +38,17 @@ export const DoctorAiWorkspace: React.FC<DoctorAiWorkspaceProps> = ({ patientId 
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
-
-      const [aiRes, safetyRes] = await Promise.all([
-        fetch('/api/v1/ai/doctor-assistant', {
+      const [aiData, safetyData] = await Promise.all([
+        apiRequest('/v1/ai/doctor-assistant', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
           body: JSON.stringify({ patientId }),
         }),
-        fetch(`/api/v1/clinical/safety-summary?patientId=${patientId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+        apiRequest(`/v1/clinical/safety-summary?patientId=${patientId}`).catch(() => null),
       ]);
 
-      if (!aiRes.ok) {
-        throw new Error('Doctor AI Assistant workspace requires active patient consent');
-      }
-
-      const aiData = await aiRes.json();
       setSummary(aiData);
 
-      if (safetyRes.ok) {
-        const safetyData = await safetyRes.json();
+      if (safetyData) {
         setMedAlerts(safetyData.medicationAlerts || []);
         setTestAlerts(safetyData.duplicateTestAlerts || []);
       }

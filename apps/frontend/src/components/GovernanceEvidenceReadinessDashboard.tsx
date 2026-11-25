@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   FileCheck,
   PackageCheck,
@@ -87,19 +88,19 @@ export const GovernanceEvidenceReadinessDashboard: React.FC<{ hospitalId: string
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [ovRes, itemRes, pkgRes, gateRes] = await Promise.all([
-        fetch(`/api/v1/governance-evidence/overview?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-evidence/items?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-evidence/packages?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-evidence/gates?hospitalId=${hospitalId}`),
+      const [ov, item, pkg, gate] = await Promise.all([
+        apiRequest(`/v1/governance-evidence/overview?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-evidence/items?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-evidence/packages?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-evidence/gates?hospitalId=${hospitalId}`).catch(() => null),
       ]);
 
-      if (ovRes.ok) setOverview(await ovRes.json());
-      if (itemRes.ok) setItems(await itemRes.json());
-      if (pkgRes.ok) setPackages(await pkgRes.json());
-      if (gateRes.ok) setGateMatrix(await gateRes.json());
+      if (ov) setOverview(ov);
+      if (item) setItems(item);
+      if (pkg) setPackages(pkg);
+      if (gate) setGateMatrix(gate);
     } catch {
-      // Preview fallback
+      // Explicit failure
     } finally {
       setLoading(false);
     }
@@ -112,9 +113,8 @@ export const GovernanceEvidenceReadinessDashboard: React.FC<{ hospitalId: string
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/v1/governance-evidence/items', {
+      await apiRequest('/v1/governance-evidence/items', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
           evidenceCode: newCode,
@@ -124,13 +124,10 @@ export const GovernanceEvidenceReadinessDashboard: React.FC<{ hospitalId: string
           gate: newGate,
         }),
       });
-
-      if (res.ok) {
-        setShowCreateModal(false);
-        setNewCode('');
-        setNewTitle('');
-        fetchData();
-      }
+      setShowCreateModal(false);
+      setNewCode('');
+      setNewTitle('');
+      fetchData();
     } catch {
       // Handled
     }

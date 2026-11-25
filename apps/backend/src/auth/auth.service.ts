@@ -94,9 +94,6 @@ export class AuthService {
       details: `User registered successfully with role ${user.role}`,
     });
 
-    const tokenPayload = { sub: user.id, email: user.email, role: user.role };
-    const accessToken = this.jwtService.sign(tokenPayload);
-
     return {
       message: 'Registration successful',
       user: {
@@ -104,8 +101,11 @@ export class AuthService {
         email: user.email,
         role: user.role,
       },
-      accessToken,
     };
+  }
+
+  issueSessionToken(user: { id: string; email: string; role: string }): string {
+    return this.jwtService.sign({ sub: user.id, email: user.email, role: user.role });
   }
 
   async login(dto: LoginDto) {
@@ -142,9 +142,6 @@ export class AuthService {
       details: 'User authenticated successfully',
     });
 
-    const tokenPayload = { sub: user.id, email: user.email, role: user.role };
-    const accessToken = this.jwtService.sign(tokenPayload);
-
     return {
       message: 'Login successful',
       user: {
@@ -155,7 +152,6 @@ export class AuthService {
         doctor: user.doctor,
         staff: user.staff,
       },
-      accessToken,
     };
   }
 

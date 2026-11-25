@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bot, Send, ShieldAlert, Sparkles, HelpCircle, FileText, Globe } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
 
 interface AiResponse {
   summary: string;
@@ -35,26 +36,14 @@ export const PatientAiCompanion: React.FC<PatientAiCompanionProps> = ({ patientI
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/v1/ai/companion', {
+      const data = await apiRequest('/v1/ai/companion', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({
           prompt: textPrompt,
           patientId,
           language,
         }),
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'AI Companion service unavailable');
-      }
-
-      const data = await res.json();
       setResponse(data);
     } catch (err: any) {
       setError(err.message || 'Failed to generate AI response');

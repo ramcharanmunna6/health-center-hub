@@ -5,11 +5,18 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceDecisionExecutionService } from './governance-decision-execution.service';
 
-@Controller('api/v1/governance-decision-execution')
+@ApiTags('Governance Decision Execution')
+@Controller('v1/governance-decision-execution')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceDecisionExecutionController {
   constructor(
     private readonly executionService: GovernanceDecisionExecutionService,
@@ -18,12 +25,13 @@ export class GovernanceDecisionExecutionController {
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.createExecutionContext(
       hid,
       'EXECUTIVE_SPONSOR',
@@ -37,12 +45,13 @@ export class GovernanceDecisionExecutionController {
   async getGateContext(
     @Param('id') gateId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.createExecutionContext(
       hid,
       gateId,
@@ -55,10 +64,11 @@ export class GovernanceDecisionExecutionController {
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.getAiExecutionSummary(hid, r);
   }
 
@@ -66,12 +76,13 @@ export class GovernanceDecisionExecutionController {
   async getContextById(
     @Param('id') contextId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.createExecutionContext(
       hid,
       'EXECUTIVE_SPONSOR',
@@ -90,12 +101,13 @@ export class GovernanceDecisionExecutionController {
       idempotencyKey?: string;
       workspaceId?: string;
     },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.createExecutionContext(
       hid,
       body.gateKey,
@@ -110,12 +122,13 @@ export class GovernanceDecisionExecutionController {
   async runPrecheck(
     @Param('id') contextId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.runDecisionPrecheck(contextId, hid, uid, r);
   }
 
@@ -123,12 +136,13 @@ export class GovernanceDecisionExecutionController {
   async revalidateContext(
     @Param('id') contextId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.revalidateContext(contextId, hid, uid, r);
   }
 
@@ -141,12 +155,13 @@ export class GovernanceDecisionExecutionController {
       decisionType: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES';
       rationale?: string;
     },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.executeHumanDecision(
       contextId,
       hid,
@@ -161,10 +176,11 @@ export class GovernanceDecisionExecutionController {
   async getAuditTrail(
     @Param('id') contextId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.getExecutionAuditTrail(contextId, hid, r);
   }
 
@@ -172,10 +188,11 @@ export class GovernanceDecisionExecutionController {
   async getResult(
     @Param('id') contextId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.executionService.getExecutionAuditTrail(contextId, hid, r);
   }
 }

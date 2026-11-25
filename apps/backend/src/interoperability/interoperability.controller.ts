@@ -54,7 +54,7 @@ import { PilotOperationsService } from './integrations/pilot-operations.service'
  */
 @ApiTags('Interoperability')
 @ApiBearerAuth()
-@Controller('api/v1/interoperability')
+@Controller('v1/interoperability')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 export class InteroperabilityController {

@@ -57,14 +57,14 @@ export const HospitalOperationsIntelligenceDashboard: React.FC = () => {
         altData,
         pressData
       ] = await Promise.all([
-        apiRequest('/api/v1/hospital-operations/overview').catch(() => null),
-        apiRequest('/api/v1/hospital-operations/departments').catch(() => []),
-        apiRequest('/api/v1/hospital-operations/queues').catch(() => null),
-        apiRequest('/api/v1/hospital-operations/doctors').catch(() => []),
-        apiRequest('/api/v1/hospital-operations/resources').catch(() => null),
-        apiRequest('/api/v1/hospital-operations/bottlenecks').catch(() => null),
-        apiRequest('/api/v1/hospital-operations/alerts').catch(() => []),
-        apiRequest('/api/v1/hospital-operations/pressure').catch(() => null),
+        apiRequest('/v1/hospital-operations/overview').catch(() => null),
+        apiRequest('/v1/hospital-operations/departments').catch(() => []),
+        apiRequest('/v1/hospital-operations/queues').catch(() => null),
+        apiRequest('/v1/hospital-operations/doctors').catch(() => []),
+        apiRequest('/v1/hospital-operations/resources').catch(() => null),
+        apiRequest('/v1/hospital-operations/bottlenecks').catch(() => null),
+        apiRequest('/v1/hospital-operations/alerts').catch(() => []),
+        apiRequest('/v1/hospital-operations/pressure').catch(() => null),
       ]);
 
       setOverview(ovData);
@@ -84,7 +84,7 @@ export const HospitalOperationsIntelligenceDashboard: React.FC = () => {
 
   const loadCapacity = async (window: string) => {
     try {
-      const data = await apiRequest(`/api/v1/hospital-operations/capacity?window=${window}`);
+      const data = await apiRequest(`/v1/hospital-operations/capacity?window=${window}`);
       setCapacity(data);
     } catch (err) {
       setCapacity(null);
@@ -93,7 +93,7 @@ export const HospitalOperationsIntelligenceDashboard: React.FC = () => {
 
   const loadTrends = async (window: string) => {
     try {
-      const data = await apiRequest(`/api/v1/hospital-operations/trends?window=${window}`);
+      const data = await apiRequest(`/v1/hospital-operations/trends?window=${window}`);
       setTrends(data);
     } catch (err) {
       setTrends(null);
@@ -103,7 +103,7 @@ export const HospitalOperationsIntelligenceDashboard: React.FC = () => {
   const fetchAiSummary = async () => {
     setAiLoading(true);
     try {
-      const data = await apiRequest('/api/v1/hospital-operations/ai-summary', {
+      const data = await apiRequest('/v1/hospital-operations/ai-summary', {
         method: 'POST',
         body: JSON.stringify({ focusDepartmentId: undefined, query: 'Summarize hospital workload bottlenecks and queue pressure' }),
       });
@@ -123,7 +123,7 @@ export const HospitalOperationsIntelligenceDashboard: React.FC = () => {
     if (!searchQuery.trim()) return;
     setSearchLoading(true);
     try {
-      const data = await apiRequest(`/api/v1/hospital-operations/search?query=${encodeURIComponent(searchQuery)}`);
+      const data = await apiRequest(`/v1/hospital-operations/search?query=${encodeURIComponent(searchQuery)}`);
       setSearchResults(data);
     } catch (err: any) {
       setSearchResults(null);

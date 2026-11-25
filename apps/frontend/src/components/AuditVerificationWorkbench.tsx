@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -55,25 +56,13 @@ export const AuditVerificationWorkbench: React.FC<{ hospitalId?: string }> = ({ 
     setLoading(true);
     setErrorMessage(null);
     try {
-      const res = await fetch(`/api/v1/audit-verification/packages/${packageId}/compliance-check`, {
+      const data = await apiRequest(`/v1/audit-verification/packages/${packageId}/compliance-check`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'CLINICAL_GOVERNANCE_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setVerification(data);
-      } else {
-        // Fallback synthetic state for preview when backend service is unattached
-        setVerification(getSyntheticFallback(packageId, hospitalId));
-      }
-    } catch {
-      setVerification(getSyntheticFallback(packageId, hospitalId));
+      setVerification(data);
+    } catch (err: any) {
+      setVerification(null);
+      setErrorMessage(err.message || 'Audit verification failed. Backend verification service unavailable.');
     } finally {
       setLoading(false);
     }
@@ -85,22 +74,14 @@ export const AuditVerificationWorkbench: React.FC<{ hospitalId?: string }> = ({ 
 
   const handleGenerateReport = async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
-      const res = await fetch(`/api/v1/audit-verification/packages/${packageId}/report`, {
+      const data = await apiRequest(`/v1/audit-verification/packages/${packageId}/report`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'CLINICAL_GOVERNANCE_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
       });
-      if (res.ok) {
-        const data = await res.json();
-        setVerification(data);
-      }
-    } catch {
-      setErrorMessage('Report generation error (using static client state).');
+      setVerification(data);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Report generation failed.');
     } finally {
       setLoading(false);
     }
@@ -108,24 +89,15 @@ export const AuditVerificationWorkbench: React.FC<{ hospitalId?: string }> = ({ 
 
   const handleGenerateAiSummary = async () => {
     setGeneratingAi(true);
+    setErrorMessage(null);
     try {
-      const res = await fetch(`/api/v1/audit-verification/packages/${packageId}/ai-summary`, {
+      const data = await apiRequest(`/v1/audit-verification/packages/${packageId}/ai-summary`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'CLINICAL_GOVERNANCE_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
       });
-      if (res.ok) {
-        const data = await res.json();
-        setAiSummary(data.summary);
-      } else {
-        setAiSummary('[AI-GENERATED — HUMAN REVIEW REQUIRED]\nAudit package integrity is SHA-256 verified. Executive and Legal DSA/DPA evidence packages are present and valid for human inspection. Governance gate approvals remain NOT_VERIFIED pending formal sign-off.');
-      }
-    } catch {
-      setAiSummary('[AI-GENERATED — HUMAN REVIEW REQUIRED]\nAudit package integrity is SHA-256 verified. Executive and Legal DSA/DPA evidence packages are present and valid for human inspection. Governance gate approvals remain NOT_VERIFIED pending formal sign-off.');
+      setAiSummary(data.summary);
+    } catch (err: any) {
+      setAiSummary(null);
+      setErrorMessage(err.message || 'Failed to generate AI audit summary.');
     } finally {
       setGeneratingAi(false);
     }

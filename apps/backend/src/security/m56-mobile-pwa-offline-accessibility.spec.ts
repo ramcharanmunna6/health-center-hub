@@ -274,7 +274,8 @@ describe('Milestone 56 — Mobile/PWA, Offline & Accessibility Expansion Securit
     it('18. verify mobile authentication does not weaken JWT or RBAC validation', () => {
       const authPath = path.join(__dirname, '../../../../apps/frontend/src/context/AuthContext.tsx');
       const content = fs.readFileSync(authPath, 'utf8');
-      expect(content).toContain('localStorage.getItem(\'hch_token\')');
+      expect(content).not.toContain('hch_token');
+      expect(content).not.toContain('localStorage');
       expect(content).toContain('/v1/auth/me');
     });
 

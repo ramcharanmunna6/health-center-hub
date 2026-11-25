@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 
 export interface LedgerEntry {
   id: string;
@@ -49,22 +50,10 @@ export function GovernanceApprovalLedgerWorkbench({ hospitalId = 'hosp-001' }: {
   const fetchLedger = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/governance-ledger', {
-        headers: {
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLedgerData(data);
-      } else {
-        // Fallback synthetic baseline for UI demonstration
-        setLedgerData(getSyntheticBaselineData(hospitalId));
-      }
+      const data = await apiRequest('/v1/governance-ledger');
+      setLedgerData(data);
     } catch {
-      setLedgerData(getSyntheticBaselineData(hospitalId));
+      setLedgerData(null);
     } finally {
       setLoading(false);
     }
@@ -104,17 +93,8 @@ export function GovernanceApprovalLedgerWorkbench({ hospitalId = 'hosp-001' }: {
 
   const handleFetchTrace = async (gateKey: string) => {
     try {
-      const res = await fetch(`/api/v1/governance-ledger/gates/${gateKey}/trace`, {
-        headers: {
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSelectedGateTrace(data);
-      }
+      const data = await apiRequest(`/v1/governance-ledger/gates/${gateKey}/trace`);
+      setSelectedGateTrace(data);
     } catch (err) {
       console.error('Failed to fetch trace:', err);
     }
@@ -123,14 +103,8 @@ export function GovernanceApprovalLedgerWorkbench({ hospitalId = 'hosp-001' }: {
   const handleRevalidate = async (gateKey: string) => {
     setRevalidatingGate(gateKey);
     try {
-      await fetch('/api/v1/governance-ledger/revalidate', {
+      await apiRequest('/v1/governance-ledger/revalidate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({ gateKey }),
       });
       await fetchLedger();

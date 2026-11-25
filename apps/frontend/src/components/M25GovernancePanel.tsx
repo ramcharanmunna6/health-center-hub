@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -120,13 +121,10 @@ export const M25GovernancePanel: React.FC<{ hospitalId: string }> = ({ hospitalI
   const fetchReadiness = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/governance/readiness?hospitalId=${hospitalId}`);
-      if (res.ok) {
-        const data = await res.json();
-        setReadiness(data);
-      }
-    } catch {
-      // Mock fallback
+      const data = await apiRequest(`/v1/governance/readiness?hospitalId=${hospitalId}`);
+      setReadiness(data);
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to load governance readiness.' });
     } finally {
       setLoading(false);
     }
@@ -145,46 +143,20 @@ export const M25GovernancePanel: React.FC<{ hospitalId: string }> = ({ hospitalI
     setStatusMsg(null);
 
     try {
-      const res = await fetch(`/api/v1/governance/gates/${gate.id}/approve?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance/gates/${gate.id}/approve?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           evidenceRef: evidenceRefInput,
           safeNotes: safeNotesInput || 'Formally approved by authorized administrator.',
         }),
       });
-
-      if (res.ok) {
-        setStatusMsg({ type: 'success', text: `Gate [${gate.name}] successfully APPROVED!` });
-        setSelectedGate(null);
-        setEvidenceRefInput('');
-        setSafeNotesInput('');
-        fetchReadiness();
-      } else {
-        const err = await res.json();
-        setStatusMsg({ type: 'error', text: err.message || 'Failed to approve governance gate.' });
-      }
-    } catch {
-      // Fallback local update
-      setReadiness((prev) => {
-        const nextGates = prev.gates.map((g) =>
-          g.id === gate.id
-            ? { ...g, status: 'APPROVED' as M25GateStatus, evidenceRef: evidenceRefInput, approvedAt: new Date().toISOString() }
-            : g,
-        );
-        const appCount = nextGates.filter((g) => g.status === 'APPROVED').length;
-        const isEligible = appCount === 5;
-        return {
-          ...prev,
-          gates: nextGates,
-          approvedCount: appCount,
-          eligibleForLevel1: isEligible,
-          activationStatus: isEligible ? 'LEVEL_1_ELIGIBLE' : 'PILOT_ACTIVATION_BLOCKED',
-          blockers: isEligible ? [] : prev.blockers.filter((b) => !b.includes(gate.name)),
-        };
-      });
-      setStatusMsg({ type: 'success', text: `Gate [${gate.name}] updated to APPROVED (Local Rehearsal Mode).` });
+      setStatusMsg({ type: 'success', text: `Gate [${gate.name}] successfully APPROVED!` });
       setSelectedGate(null);
+      setEvidenceRefInput('');
+      setSafeNotesInput('');
+      fetchReadiness();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to approve governance gate.' });
     } finally {
       setLoading(false);
     }
@@ -199,24 +171,13 @@ export const M25GovernancePanel: React.FC<{ hospitalId: string }> = ({ hospitalI
     setStatusMsg(null);
 
     try {
-      const res = await fetch(`/api/v1/governance/level1/activate?hospitalId=${hospitalId}`, {
+      const data = await apiRequest(`/v1/governance/level1/activate?hospitalId=${hospitalId}`, {
         method: 'POST',
       });
-      if (res.ok) {
-        const data = await res.json();
-        setReadiness(data.readiness);
-        setStatusMsg({ type: 'success', text: 'LEVEL 1 CONTROLLED LIVE PILOT ACTIVATED SUCCESSFULY!' });
-      } else {
-        const err = await res.json();
-        setStatusMsg({ type: 'error', text: err.message || 'Level 1 activation failed.' });
-      }
-    } catch {
-      setReadiness((prev) => ({
-        ...prev,
-        level: 'LEVEL_1',
-        activationStatus: 'CONTROLLED_LIVE_PILOT',
-      }));
-      setStatusMsg({ type: 'success', text: 'LEVEL 1 CONTROLLED LIVE PILOT ACTIVATED (Rehearsal Simulation Mode)!' });
+      setReadiness(data.readiness);
+      setStatusMsg({ type: 'success', text: 'LEVEL 1 CONTROLLED LIVE PILOT ACTIVATED SUCCESSFULY!' });
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Level 1 activation failed.' });
     } finally {
       setLoading(false);
     }

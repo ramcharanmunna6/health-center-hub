@@ -5,23 +5,31 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   UseGuards,
+  Request,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceAssuranceService } from './governance-assurance.service';
 
-@Controller('api/v1/governance-assurance')
+@ApiTags('Governance Assurance')
+@Controller('v1/governance-assurance')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceAssuranceController {
   constructor(private readonly assuranceService: GovernanceAssuranceService) {}
 
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getAssuranceOverview(hid, role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getAssuranceOverview(hid, authRole);
   }
 
   @Get('controls')
@@ -29,20 +37,24 @@ export class GovernanceAssuranceController {
     @Query('hospitalId') hospitalId: string,
     @Query('category') category?: string,
     @Query('gate') gate?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getControls(hid, role, category, gate);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getControls(hid, authRole, category, gate);
   }
 
   @Get('controls/:id')
   async getControlById(
     @Param('id') id: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getControlById(hid, id, role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getControlById(hid, id, authRole);
   }
 
   @Post('controls')
@@ -60,12 +72,14 @@ export class GovernanceAssuranceController {
       targetMaturity?: string;
       reviewIntervalDays?: number;
     },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-admin-1';
-    return this.assuranceService.createControl(hid, body, uid, role);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-admin-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.createControl(hid, body, uid, urole);
   }
 
   @Post('controls/:id/review')
@@ -78,12 +92,13 @@ export class GovernanceAssuranceController {
       assignedMaturity?: string;
       notes: string;
     },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-auditor-1';
-    const urole = role || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-auditor-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role) || 'HOSPITAL_ADMIN';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.assuranceService.reviewControl(hid, id, body, uid, urole);
   }
 
@@ -92,31 +107,36 @@ export class GovernanceAssuranceController {
     @Query('hospitalId') hospitalId: string,
     @Query('status') status?: string,
     @Query('category') category?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getAssuranceGaps(hid, role, status, category);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getAssuranceGaps(hid, authRole, status, category);
   }
 
   @Post('gaps/detect')
   async detectGaps(
     @Body() body: { hospitalId?: string },
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    return this.assuranceService.detectAssuranceGaps(hid, role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.detectAssuranceGaps(hid, authRole);
   }
 
   @Post('gaps/:id/acknowledge')
   async acknowledgeGap(
     @Param('id') id: string,
     @Body() body: { hospitalId?: string },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-staff-1';
-    const urole = role || 'HOSPITAL_STAFF';
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-staff-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role) || 'HOSPITAL_STAFF';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.assuranceService.acknowledgeGap(hid, id, uid, urole);
   }
 
@@ -124,12 +144,13 @@ export class GovernanceAssuranceController {
   async assignGap(
     @Param('id') id: string,
     @Body() body: { hospitalId?: string; assignToId: string; assignRole: string },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-admin-1';
-    const urole = role || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-admin-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role) || 'HOSPITAL_ADMIN';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.assuranceService.assignGap(hid, id, body.assignToId, body.assignRole, uid, urole);
   }
 
@@ -137,12 +158,13 @@ export class GovernanceAssuranceController {
   async reviewGap(
     @Param('id') id: string,
     @Body() body: { hospitalId?: string; decision: string; rationale: string },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-reviewer-1';
-    const urole = role || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-reviewer-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role) || 'HOSPITAL_ADMIN';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.assuranceService.reviewGap(hid, id, body, uid, urole);
   }
 
@@ -150,40 +172,47 @@ export class GovernanceAssuranceController {
   async resolveGap(
     @Param('id') id: string,
     @Body() body: { hospitalId?: string; notes: string },
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const uid = userId || 'user-verifier-1';
-    const urole = role || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'user-verifier-1';
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role) || 'HOSPITAL_ADMIN';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.assuranceService.resolveGap(hid, id, body.notes, uid, urole);
   }
 
   @Get('gates')
   async getFiveGateMatrix(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getFiveGateMatrix(hid, role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getFiveGateMatrix(hid, authRole);
   }
 
   @Get('trends')
   async getTrends(
     @Query('hospitalId') hospitalId: string,
     @Query('window') window?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getAssuranceTrends(hid, window || '30D', role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getAssuranceTrends(hid, window || '30D', authRole);
   }
 
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    return this.assuranceService.getAiSummary(hid, role);
+    const authRole = req?.user?.role || (typeof req === 'string' ? req : role);
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
+    return this.assuranceService.getAiSummary(hid, authRole);
   }
 }

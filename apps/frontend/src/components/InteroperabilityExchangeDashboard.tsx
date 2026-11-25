@@ -65,10 +65,10 @@ export const InteroperabilityExchangeDashboard: React.FC = () => {
     setError('');
     try {
       const [ovData, reqData, provData, readData] = await Promise.all([
-        apiRequest(`/api/v1/interoperability-exchange/overview?timeWindow=${timeWindow}`).catch(() => null),
-        apiRequest('/api/v1/interoperability-exchange/requests').catch(() => ({ requests: [] })),
-        apiRequest('/api/v1/interoperability-exchange/provenance').catch(() => null),
-        apiRequest('/api/v1/interoperability-exchange/readiness').catch(() => null),
+        apiRequest(`/v1/interoperability-exchange/overview?timeWindow=${timeWindow}`).catch(() => null),
+        apiRequest('/v1/interoperability-exchange/requests').catch(() => ({ requests: [] })),
+        apiRequest('/v1/interoperability-exchange/provenance').catch(() => null),
+        apiRequest('/v1/interoperability-exchange/readiness').catch(() => null),
       ]);
 
       setOverview(ovData);
@@ -93,7 +93,7 @@ export const InteroperabilityExchangeDashboard: React.FC = () => {
         parsed = { rawText: dupPayloadText };
       }
 
-      const res = await apiRequest('/api/v1/interoperability-exchange/duplicate-check', {
+      const res = await apiRequest('/v1/interoperability-exchange/duplicate-check', {
         method: 'POST',
         body: JSON.stringify({
           resourceType: dupResourceType,
@@ -111,7 +111,7 @@ export const InteroperabilityExchangeDashboard: React.FC = () => {
   const handleFetchAiExplanation = async (reqId: string) => {
     setAiLoading(true);
     try {
-      const data = await apiRequest('/api/v1/interoperability-exchange/ai-explanation', {
+      const data = await apiRequest('/v1/interoperability-exchange/ai-explanation', {
         method: 'POST',
         body: JSON.stringify({ requestId: reqId }),
       });

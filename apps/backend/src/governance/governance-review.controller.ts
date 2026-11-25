@@ -5,18 +5,25 @@ import {
   Patch,
   Param,
   Body,
-  Headers,
   Query,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceReviewService,
   FindingType,
   DecisionType,
 } from './governance-review.service';
 
-@Controller('api/v1/governance-review')
+@ApiTags('Governance Review')
+@Controller('v1/governance-review')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceReviewController {
   constructor(private readonly reviewService: GovernanceReviewService) {}
 
@@ -27,15 +34,19 @@ export class GovernanceReviewController {
   async getReviewsSummaryForPackage(
     @Param('packageId') packageId: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
-    return this.reviewService.getReviewsSummaryForPackage(targetHospitalId, packageId, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
+    return this.reviewService.getReviewsSummaryForPackage(targetHospitalId, packageId, uid, urole, userHosp || (typeof req === 'string' ? role : hospitalId));
   }
 
   /**
@@ -46,15 +57,19 @@ export class GovernanceReviewController {
     @Param('packageId') packageId: string,
     @Param('gateKey') gateKey: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
-    return this.reviewService.getOrCreateReview(targetHospitalId, packageId, gateKey, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
+    return this.reviewService.getOrCreateReview(targetHospitalId, packageId, gateKey, uid, urole, userHosp || (typeof req === 'string' ? role : hospitalId));
   }
 
   /**
@@ -67,23 +82,27 @@ export class GovernanceReviewController {
     @Body('summary') summary: string,
     @Body('details') details: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !findingType || !summary) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole || !findingType || !summary) {
       throw new BadRequestException('Missing required parameters (userId, role, findingType, summary).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
     return this.reviewService.createReviewFinding(
       targetHospitalId,
       reviewId,
       findingType,
       summary,
       details,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || (typeof req === 'string' ? role : hospitalId),
     );
   }
 
@@ -96,22 +115,26 @@ export class GovernanceReviewController {
     @Body('requestDescription') requestDescription: string,
     @Body('reason') reason: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !requestDescription || !reason) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole || !requestDescription || !reason) {
       throw new BadRequestException('Missing required parameters (userId, role, requestDescription, reason).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
     return this.reviewService.createEvidenceRequest(
       targetHospitalId,
       reviewId,
       requestDescription,
       reason,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || (typeof req === 'string' ? role : hospitalId),
     );
   }
 
@@ -123,21 +146,25 @@ export class GovernanceReviewController {
     @Param('requestId') requestId: string,
     @Body('evidenceReference') evidenceReference: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !evidenceReference) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole || !evidenceReference) {
       throw new BadRequestException('Missing required parameters (userId, role, evidenceReference).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
     return this.reviewService.fulfillEvidenceRequest(
       targetHospitalId,
       requestId,
       evidenceReference,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || (typeof req === 'string' ? role : hospitalId),
     );
   }
 
@@ -151,23 +178,27 @@ export class GovernanceReviewController {
     @Body('rationale') rationale: string,
     @Body('evidenceReference') evidenceReference: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !decision || !rationale) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole || !decision || !rationale) {
       throw new BadRequestException('Missing required parameters (userId, role, decision, rationale).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
     return this.reviewService.submitHumanDecision(
       targetHospitalId,
       reviewId,
       decision,
       rationale,
       evidenceReference,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || (typeof req === 'string' ? role : hospitalId),
     );
   }
 
@@ -179,15 +210,19 @@ export class GovernanceReviewController {
     @Param('packageId') packageId: string,
     @Param('gateKey') gateKey: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
-    return this.reviewService.generateAiReviewSummary(targetHospitalId, packageId, gateKey, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
+    return this.reviewService.generateAiReviewSummary(targetHospitalId, packageId, gateKey, uid, urole, userHosp || (typeof req === 'string' ? role : hospitalId));
   }
 
   /**
@@ -199,11 +234,14 @@ export class GovernanceReviewController {
     @Body('intent') intent: string,
     @Body('packageId') packageId: string,
     @Body('gateKey') gateKey: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !intent) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId);
+    const urole = req?.user?.role || (typeof req === 'string' ? userId : role);
+    if (!uid || !urole || !intent) {
       throw new BadRequestException('Missing required voice parameters.');
     }
 
@@ -218,9 +256,10 @@ export class GovernanceReviewController {
       throw new ForbiddenException(`Voice command intent '${intent}' is not authorized for governance review workflow.`);
     }
 
-    const targetHospitalId = hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = userHosp || (typeof req === 'string' ? role : hospitalId) || 'hosp-1';
     const summary = packageId
-      ? await this.reviewService.getReviewsSummaryForPackage(targetHospitalId, packageId, userId, role, hospitalId)
+      ? await this.reviewService.getReviewsSummaryForPackage(targetHospitalId, packageId, uid, urole, userHosp || (typeof req === 'string' ? role : hospitalId))
       : null;
 
     return {

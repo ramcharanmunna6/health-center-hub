@@ -32,6 +32,7 @@ import { ObservabilityModule } from './common/observability/observability.module
 import { AlertingModule } from './alerting/alerting.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware';
+import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
 
 @Module({
   imports: [
@@ -74,6 +75,6 @@ import { SafeLoggerMiddleware } from './common/middleware/safe-logger.middleware
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestIdMiddleware, SafeLoggerMiddleware).forRoutes('*');
+    consumer.apply(RequestIdMiddleware, SafeLoggerMiddleware, SecurityHeadersMiddleware).forRoutes('*');
   }
 }

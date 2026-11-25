@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -53,41 +54,15 @@ export const GovernanceDecisionIntegrityWorkbench: React.FC<{ hospitalId?: strin
   const fetchIntegrityData = async () => {
     setLoading(true);
     try {
-      // Fetch Preconditions for selected gate
-      const precRes = await fetch(
-        `/api/v1/governance-integrity/gates/${selectedGate}/preconditions?packageId=${packageId}&hospitalId=${hospitalId}`,
-        {
-          headers: {
-            'x-user-id': 'cmo-officer-1',
-            'x-user-role': 'CLINICAL_GOVERNANCE_OFFICER',
-            'x-hospital-id': hospitalId,
-          },
-        },
-      );
-      if (precRes.ok) {
-        const pData = await precRes.json();
-        setPreconditionsData(pData);
-      } else {
-        setPreconditionsData(getSyntheticPreconditionsFallback(packageId, selectedGate));
-      }
-
-      // Fetch Activation Readiness Assessment
-      const readRes = await fetch(`/api/v1/governance-integrity/readiness?hospitalId=${hospitalId}`, {
-        headers: {
-          'x-user-id': 'admin-1',
-          'x-user-role': 'HOSPITAL_ADMIN',
-          'x-hospital-id': hospitalId,
-        },
-      });
-      if (readRes.ok) {
-        const rData = await readRes.json();
-        setReadinessData(rData);
-      } else {
-        setReadinessData(getSyntheticReadinessFallback(hospitalId));
-      }
+      const [pData, rData] = await Promise.all([
+        apiRequest(`/v1/governance-integrity/gates/${selectedGate}/preconditions?packageId=${packageId}&hospitalId=${hospitalId}`),
+        apiRequest(`/v1/governance-integrity/readiness?hospitalId=${hospitalId}`),
+      ]);
+      setPreconditionsData(pData);
+      setReadinessData(rData);
     } catch {
-      setPreconditionsData(getSyntheticPreconditionsFallback(packageId, selectedGate));
-      setReadinessData(getSyntheticReadinessFallback(hospitalId));
+      setPreconditionsData(null);
+      setReadinessData(null);
     } finally {
       setLoading(false);
     }
@@ -100,30 +75,13 @@ export const GovernanceDecisionIntegrityWorkbench: React.FC<{ hospitalId?: strin
   const handleGenerateAiSummary = async () => {
     setGeneratingAi(true);
     try {
-      const res = await fetch(
-        `/api/v1/governance-integrity/packages/${packageId}/gates/${selectedGate}/ai-summary?hospitalId=${hospitalId}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': 'admin-1',
-            'x-user-role': 'HOSPITAL_ADMIN',
-            'x-hospital-id': hospitalId,
-          },
-        },
+      const data = await apiRequest(
+        `/v1/governance-integrity/packages/${packageId}/gates/${selectedGate}/ai-summary?hospitalId=${hospitalId}`,
+        { method: 'POST' },
       );
-      if (res.ok) {
-        const data = await res.json();
-        setAiSummary(data.summary);
-      } else {
-        setAiSummary(
-          `[AI-GENERATED — HUMAN REVIEW REQUIRED]\nPrecondition integrity synthesis for gate ${selectedGate}: All automated integrity checks pass. 5 human governance gates remain NOT_VERIFIED pending formal human review sign-off.`,
-        );
-      }
+      setAiSummary(data.summary);
     } catch {
-      setAiSummary(
-        `[AI-GENERATED — HUMAN REVIEW REQUIRED]\nPrecondition integrity synthesis for gate ${selectedGate}: All automated integrity checks pass. 5 human governance gates remain NOT_VERIFIED pending formal human review sign-off.`,
-      );
+      setAiSummary(null);
     } finally {
       setGeneratingAi(false);
     }

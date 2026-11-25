@@ -65,12 +65,49 @@ export class EnvironmentSafetyService {
       missingRequired.push('DATABASE_URL (Contains placeholder [YOUR-PASSWORD])');
     }
 
-    if (process.env.JWT_SECRET === 'replace_with_high_entropy_secret_min_64_chars_in_production') {
+    if (
+      process.env.JWT_SECRET === 'replace_with_high_entropy_secret_min_64_chars_in_production' ||
+      process.env.JWT_SECRET === 'dev-secret-key-health-center-hub-2026'
+    ) {
       if (env === 'PRODUCTION' || env === 'PILOT') {
         missingRequired.push('JWT_SECRET (Using default insecure template string in production/pilot)');
         warnings.push('JWT_SECRET is using default template string in production environment.');
       } else {
         warnings.push('JWT_SECRET is using default template string in non-production environment.');
+      }
+    }
+
+    if (env === 'PRODUCTION' || env === 'PILOT') {
+      const dbUrl = process.env.DATABASE_URL || '';
+      if (dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1')) {
+        missingRequired.push('DATABASE_URL (Cannot point to localhost/127.0.0.1 in production/pilot)');
+      }
+
+      const rawOrigins = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '';
+      const originList = rawOrigins
+        .split(',')
+        .map((o) => o.trim())
+        .filter((o) => o.length > 0);
+
+      if (originList.length === 0) {
+        missingRequired.push('FRONTEND_URL / CORS_ORIGINS (Explicit allowed origin required for credentialed CORS)');
+      } else if (originList.includes('*')) {
+        missingRequired.push('CORS_ORIGINS (Wildcard "*" is prohibited when credentials are enabled)');
+      }
+
+      const storageProvider = (process.env.STORAGE_PROVIDER || '').toLowerCase();
+      if (storageProvider === 'local') {
+        missingRequired.push('STORAGE_PROVIDER (Local filesystem storage is prohibited in production/pilot)');
+      }
+
+      const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+      if (!supabaseUrl || !supabaseUrl.startsWith('https://') || supabaseUrl.includes('your-project-ref')) {
+        missingRequired.push('SUPABASE_URL (Valid HTTPS Supabase URL required for private Health Locker storage)');
+      }
+
+      const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      if (!serviceRoleKey || serviceRoleKey.includes('replace_with_')) {
+        missingRequired.push('SUPABASE_SERVICE_ROLE_KEY (Backend-only Supabase service-role key required)');
       }
     }
 
@@ -85,8 +122,13 @@ export class EnvironmentSafetyService {
       warnings.push('AI_MODE=demo configured in production/pilot environment.');
     }
 
-    const isProductionSafe = missingRequired.length === 0 &&
-      (env !== 'PRODUCTION' && env !== 'PILOT' || (!!process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') && !process.env.DATABASE_URL.includes('127.0.0.1')));
+    const isProductionSafe =
+      missingRequired.length === 0 &&
+      (env !== 'PRODUCTION' && env !== 'PILOT'
+        ? true
+        : !!process.env.DATABASE_URL &&
+          !process.env.DATABASE_URL.includes('localhost') &&
+          !process.env.DATABASE_URL.includes('127.0.0.1'));
 
     const isValid = missingRequired.length === 0;
 

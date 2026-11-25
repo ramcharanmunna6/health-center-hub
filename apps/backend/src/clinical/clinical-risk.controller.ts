@@ -6,19 +6,49 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   ClinicalRiskService,
   EvaluateRiskDto,
   EscalationActionDto,
 } from './clinical-risk.service';
 
-@Controller('api/v1/clinical-risk')
+@ApiTags('Clinical Risk & Deterioration')
+@Controller('v1/clinical-risk')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class ClinicalRiskController {
   constructor(private readonly clinicalRiskService: ClinicalRiskService) {}
+
+  private resolveAuth(req: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (typeof req === 'string') {
+      return {
+        userId: req,
+        role: fallbackUserId,
+        hospitalId: fallbackRole,
+      };
+    }
+    return {
+      userId: fallbackUserId,
+      role: fallbackRole,
+      hospitalId: fallbackHospitalId,
+    };
+  }
 
   /**
    * Evaluate real-time patient deterioration risk score (NEWS2 & MEWS)
@@ -26,19 +56,21 @@ export class ClinicalRiskController {
   @Post('evaluate')
   async evaluateRisk(
     @Body() dto: EvaluateRiskDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    const targetHospitalId = dto.hospitalId || hospitalId || 'hosp-1';
+    const targetHospitalId = dto.hospitalId || auth.hospitalId || 'hosp-1';
     return this.clinicalRiskService.evaluatePatientRiskScore(
       { ...dto, hospitalId: targetHospitalId },
-      userId,
-      role,
-      hospitalId,
+      auth.userId,
+      auth.role,
+      auth.hospitalId,
     );
   }
 
@@ -48,15 +80,17 @@ export class ClinicalRiskController {
   @Get('cohort')
   async getHospitalCohort(
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
-    return this.clinicalRiskService.getHospitalRiskCohort(targetHospitalId, userId, role, hospitalId);
+    const targetHospitalId = queryHospitalId || auth.hospitalId || 'hosp-1';
+    return this.clinicalRiskService.getHospitalRiskCohort(targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -66,14 +100,16 @@ export class ClinicalRiskController {
   async actionEscalation(
     @Param('escalationId') escalationId: string,
     @Body() dto: Partial<EscalationActionDto>,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = dto.hospitalId || hospitalId || 'hosp-1';
+    const targetHospitalId = dto.hospitalId || auth.hospitalId || 'hosp-1';
     return this.clinicalRiskService.acknowledgeOrResolveEscalation(
       {
         escalationId,
@@ -81,9 +117,9 @@ export class ClinicalRiskController {
         actionStatus: dto.actionStatus || 'ACKNOWLEDGED',
         actionNotes: dto.actionNotes,
       },
-      userId,
-      role,
-      hospitalId,
+      auth.userId,
+      auth.role,
+      auth.hospitalId,
     );
   }
 
@@ -94,20 +130,22 @@ export class ClinicalRiskController {
   async generateAiTriageSummary(
     @Body('patientId') patientId: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !patientId) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role || !patientId) {
       throw new BadRequestException('Missing required parameters (userId, role, patientId).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const targetHospitalId = bodyHospitalId || auth.hospitalId || 'hosp-1';
     return this.clinicalRiskService.generateConsentBoundAiTriageSummary(
       patientId,
       targetHospitalId,
-      userId,
-      role,
-      hospitalId,
+      auth.userId,
+      auth.role,
+      auth.hospitalId,
     );
   }
 
@@ -118,20 +156,22 @@ export class ClinicalRiskController {
   async exportFhirRiskAssessment(
     @Param('patientId') patientId: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
+    const targetHospitalId = queryHospitalId || auth.hospitalId || 'hosp-1';
     return this.clinicalRiskService.generateFhirRiskAssessmentBundle(
       patientId,
       targetHospitalId,
-      userId,
-      role,
-      hospitalId,
+      auth.userId,
+      auth.role,
+      auth.hospitalId,
     );
   }
 }

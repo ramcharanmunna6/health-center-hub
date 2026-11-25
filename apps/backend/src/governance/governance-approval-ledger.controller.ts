@@ -4,39 +4,55 @@ import {
   Post,
   Param,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceApprovalLedgerService,
   M25GateKey,
   M25_GOVERNANCE_GATES,
 } from './governance-approval-ledger.service';
 
-@Controller('api/v1/governance-ledger')
+@ApiTags('Governance Approval Ledger')
+@Controller('v1/governance-ledger')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceApprovalLedgerController {
   constructor(
     private readonly ledgerService: GovernanceApprovalLedgerService,
   ) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'];
-    const role = headers['x-user-role'] || headers['x-reviewer-role'];
-    const hospitalId = headers['x-hospital-id'];
-
-    if (!userId || !role || !hospitalId) {
-      throw new BadRequestException(
-        'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
-      );
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
     }
-
-    return { userId, role, hospitalId };
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    if (headers && typeof headers === 'object') {
+      const userId = headers['x-user-id'] || headers['x-reviewer-id'] || headers.userId || headers.id;
+      const role = headers['x-user-role'] || headers['x-reviewer-role'] || headers.role;
+      const hospitalId = headers['x-hospital-id'] || headers.hospitalId || 'hospital-1';
+      if (userId && role) {
+        return { userId, role, hospitalId };
+      }
+    }
+    throw new BadRequestException(
+      'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
+    );
   }
 
   @Get()
-  async getLedger(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getLedger(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.ledgerService.getGovernanceLedger(
       hospitalId,
       userId,
@@ -46,8 +62,8 @@ export class GovernanceApprovalLedgerController {
   }
 
   @Get('readiness')
-  async getReadiness(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getReadiness(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.ledgerService.getOverallMultiGateReadiness(
       hospitalId,
       userId,
@@ -57,17 +73,18 @@ export class GovernanceApprovalLedgerController {
   }
 
   @Get('conflicts')
-  async getConflicts(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getConflicts(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.ledgerService.detectDecisionConflicts(hospitalId);
   }
 
   @Get('gates/:gate')
   async getGateDetail(
     @Param('gate') gateKey: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.ledgerService.getGateDetail(
       hospitalId,
       gateKey as M25GateKey,
@@ -80,9 +97,10 @@ export class GovernanceApprovalLedgerController {
   @Get('gates/:gate/trace')
   async getGateTrace(
     @Param('gate') gateKey: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.ledgerService.getGateTraceability(
       hospitalId,
       gateKey as M25GateKey,
@@ -95,9 +113,10 @@ export class GovernanceApprovalLedgerController {
   @Post('revalidate')
   async revalidateGate(
     @Body() body: { gateKey: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     if (!body?.gateKey) {
       throw new BadRequestException('Missing gateKey in request body');
     }
@@ -113,9 +132,10 @@ export class GovernanceApprovalLedgerController {
   @Post('ai-summary')
   async getAiSummary(
     @Body() body: { hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body?.hospitalId || hospitalId;
 
     const ledger = await this.ledgerService.getGovernanceLedger(
@@ -145,9 +165,10 @@ export class GovernanceApprovalLedgerController {
   @Post('voice')
   async handleVoiceCommand(
     @Body() body: { intent: string; gateKey?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const intent = body?.intent;
 
     const allowedIntents = [

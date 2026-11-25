@@ -7,7 +7,7 @@ import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { UpdateScheduleDto } from './dto/update-schedule.dto';
 
 @ApiTags('Doctor Schedules')
-@Controller('schedules')
+@Controller('v1/schedules')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class SchedulesController {

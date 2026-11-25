@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   Activity,
   Heart,
@@ -125,13 +126,10 @@ export const RpmVitalsPanel: React.FC<{ patientId: string; hospitalId?: string }
   const fetchVitalsData = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/vitals/patient/${patientId}?hospitalId=${hospitalId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) setVitals(data);
-      }
+      const data = await apiRequest(`/v1/vitals/patient/${patientId}?hospitalId=${hospitalId}`);
+      if (Array.isArray(data) && data.length > 0) setVitals(data);
     } catch {
-      // Mock fallback
+      // Explicit failure: keep vitals empty rather than faking readings
     } finally {
       setLoading(false);
     }
@@ -149,9 +147,8 @@ export const RpmVitalsPanel: React.FC<{ patientId: string; hospitalId?: string }
     const valTxt = newValueText.trim() || undefined;
 
     try {
-      const res = await fetch('/api/v1/vitals', {
+      await apiRequest('/v1/vitals', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           patientId,
           hospitalId,
@@ -161,13 +158,10 @@ export const RpmVitalsPanel: React.FC<{ patientId: string; hospitalId?: string }
           unit: newUnit,
         }),
       });
-
-      if (res.ok) {
-        setShowAddModal(false);
-        setNewValueText('');
-        setNewValueNumeric('');
-        fetchVitalsData();
-      }
+      setShowAddModal(false);
+      setNewValueText('');
+      setNewValueNumeric('');
+      fetchVitalsData();
     } catch {
       // Fallback local update
       const newRec: VitalRecord = {

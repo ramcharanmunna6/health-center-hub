@@ -2,10 +2,12 @@ import {
   Controller,
   Get,
   Query,
-  Headers,
   ForbiddenException,
   UseGuards,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { MetricsService } from '../common/observability/metrics.service';
 import { DeploymentReadinessService } from './deployment-readiness.service';
@@ -23,6 +25,7 @@ const AUTHORIZED_OPS_ROLES = [
   'DBA',
 ];
 
+@ApiTags('System Operations')
 @Controller('v1/system')
 export class SystemOperationsController {
   constructor(
@@ -45,11 +48,11 @@ export class SystemOperationsController {
   getVersion() {
     return {
       application: 'Health Center Hub',
-      version: '1.0.0',
-      milestone: 'M50 — Final Core Completion, Architecture Inventory & Project Conclusion',
-      buildIdentifier: 'build-m50-final-release',
-      commitHash: '92d2188021c715ca0e9725e5dcf46f0eee39350f',
-      gitTag: 'm50-complete',
+      version: '1.0.0-m57',
+      milestone: 'M57 â€” Final Performance, Scalability, Security & Production Hardening',
+      buildIdentifier: 'build-m57-final-hardening',
+      commitHash: '3a78693426074fffcb760ebbba20a6c2e3802069',
+      gitTag: 'm57-complete',
       environment: this.envSafety.getEnvironment(),
       databaseProvider: 'PostgreSQL / Supabase Canonical (Zero SQLite)',
       authoritativeBaseline: {
@@ -62,38 +65,56 @@ export class SystemOperationsController {
   }
 
   @Get('readiness-check')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   async getReadinessCheck(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') roleHeader?: string,
+    @Request() req?: any,
+    roleHeader?: string,
   ) {
-    this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
-    const targetHospitalId = hospitalId || 'hosp-main-001';
+    const role = req?.user?.role || (typeof req === 'string' ? req : roleHeader);
+    this.assertAuthorizedRole(role);
+    const targetHospitalId = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hosp-main-001';
     return this.readinessService.runDeploymentReadinessCheck(targetHospitalId);
   }
 
   @Get('disaster-recovery')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   async getDisasterRecoveryStatus(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') roleHeader?: string,
+    @Request() req?: any,
+    roleHeader?: string,
   ) {
-    this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
-    const targetHospitalId = hospitalId || 'hosp-main-001';
+    const role = req?.user?.role || (typeof req === 'string' ? req : roleHeader);
+    this.assertAuthorizedRole(role);
+    const targetHospitalId = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hosp-main-001';
     return this.drService.runDisasterRecoveryReadinessCheck(targetHospitalId);
   }
 
   @Get('release-candidate-check')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   async getReleaseCandidateCheck(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') roleHeader?: string,
+    @Request() req?: any,
+    roleHeader?: string,
   ) {
-    this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
-    const targetHospitalId = hospitalId || 'hosp-main-001';
+    const role = req?.user?.role || (typeof req === 'string' ? req : roleHeader);
+    this.assertAuthorizedRole(role);
+    const targetHospitalId = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hosp-main-001';
     return this.rcService.runReleaseCandidateCheck(targetHospitalId);
   }
 
   @Get('telemetry')
-  getSafeTelemetry(@Headers('x-user-role') roleHeader?: string) {
-    this.assertAuthorizedRole(roleHeader || 'HOSPITAL_ADMIN');
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  getSafeTelemetry(
+    @Request() req?: any,
+    roleHeader?: string,
+  ) {
+    const role = req?.user?.role || (typeof req === 'string' ? req : roleHeader);
+    this.assertAuthorizedRole(role);
     return {
       safeConfig: this.envSafety.getSafeConfigSummary(),
       metricsSummary: this.metricsService.getMetricsSummary(),
@@ -101,4 +122,3 @@ export class SystemOperationsController {
     };
   }
 }
-

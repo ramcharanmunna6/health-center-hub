@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   TrendingUp,
   AlertOctagon,
@@ -70,37 +71,19 @@ export const GovernanceRiskIntelligenceDashboard: React.FC<{ hospitalId: string 
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-role': 'SYSTEM_ADMIN',
-        'x-user-id': 'admin-dashboard-user',
-      };
-
-      const [ovRes, gateRes, perfRes, recRes] = await Promise.all([
-        fetch(`/api/v1/governance-risk/overview?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
-        fetch(`/api/v1/governance-risk/gates?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
-        fetch(`/api/v1/governance-risk/response-performance?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
-        fetch(`/api/v1/governance-risk/recurring-patterns?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
+      const [ov, gate, perf, rec] = await Promise.all([
+        apiRequest(`/v1/governance-risk/overview?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
+        apiRequest(`/v1/governance-risk/gates?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
+        apiRequest(`/v1/governance-risk/response-performance?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
+        apiRequest(`/v1/governance-risk/recurring-patterns?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
       ]);
 
-      if (ovRes.ok) {
-        const data = await ovRes.json();
-        setOverview(data);
-      }
-      if (gateRes.ok) {
-        const data = await gateRes.json();
-        setGateMatrix(data.matrix || {});
-      }
-      if (perfRes.ok) {
-        const data = await perfRes.json();
-        setPerformance(data);
-      }
-      if (recRes.ok) {
-        const data = await recRes.json();
-        setRecurringPatterns(data.patterns || []);
-      }
+      if (ov) setOverview(ov);
+      if (gate) setGateMatrix(gate.matrix || {});
+      if (perf) setPerformance(perf);
+      if (rec) setRecurringPatterns(rec.patterns || []);
     } catch (err) {
-      // Fallback synthetic demonstration state if endpoint pending attached server context
+      // Explicit failure
     } finally {
       setLoading(false);
     }
@@ -113,23 +96,13 @@ export const GovernanceRiskIntelligenceDashboard: React.FC<{ hospitalId: string 
   const handleGenerateAiSummary = async () => {
     setAiLoading(true);
     try {
-      const res = await fetch('/api/v1/governance-risk/ai-summary', {
+      const data = await apiRequest('/v1/governance-risk/ai-summary', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-hospital-id': hospitalId,
-          'x-user-role': 'SYSTEM_ADMIN',
-          'x-user-id': 'admin-user',
-        },
         body: JSON.stringify({ hospitalId, window: windowKey }),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setAiSummary(data.summary);
-      }
+      setAiSummary(data.summary);
     } catch {
-      setAiSummary('[AI-GENERATED — HUMAN REVIEW REQUIRED] Risk Intelligence Summary: Operational Risk Level is HIGH (Score: 65/100). Incidents: 2 (1 Critical, 1 High, 0 Overdue). Active freezes: 1. Recurring patterns: 1. Note: Risk analytics are advisory and cannot alter gate approval or pilot status.');
+      setAiSummary(null);
     } finally {
       setAiLoading(false);
     }

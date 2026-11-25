@@ -7,7 +7,7 @@ import { VoiceCommandDto } from './dto/voice-command.dto';
 import { VoiceConfirmDto } from './dto/voice-confirm.dto';
 
 @ApiTags('Voice & Accessibility')
-@Controller('voice')
+@Controller('v1/voice')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class VoiceController {

@@ -6,10 +6,14 @@ import {
   Param,
   Query,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceCapaService,
   ProposeCapaDto,
@@ -19,14 +23,29 @@ import {
   EffectivenessOutcome,
 } from './governance-capa.service';
 
+@ApiTags('Governance CAPA')
 @Controller('v1/governance-capa')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceCapaController {
   constructor(private readonly capaService: GovernanceCapaService) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'] || 'SYSTEM';
-    const role = headers['x-user-role'] || headers['x-reviewer-role'] || 'SYSTEM_ADMIN';
-    const hospitalId = headers['x-hospital-id'] || 'hospital-1';
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      if (u.role === 'PATIENT' || u.role === 'CAREGIVER') {
+        throw new ForbiddenException('Patients and caregivers cannot access governance CAPA management');
+      }
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
+    }
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    const userId = headers?.['x-user-id'] || headers?.['x-reviewer-id'] || headers?.userId || 'SYSTEM';
+    const role = headers?.['x-user-role'] || headers?.['x-reviewer-role'] || headers?.role || 'SYSTEM_ADMIN';
+    const hospitalId = headers?.['x-hospital-id'] || headers?.hospitalId || 'hospital-1';
 
     if (role === 'PATIENT' || role === 'CAREGIVER') {
       throw new ForbiddenException('Patients and caregivers cannot access governance CAPA management');
@@ -38,9 +57,10 @@ export class GovernanceCapaController {
   @Get('overview')
   async getOverview(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getOverview(targetHosp, userId, role, hospitalId);
   }
@@ -48,9 +68,10 @@ export class GovernanceCapaController {
   @Get('metrics')
   async getMetrics(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const overview = await this.capaService.getOverview(targetHosp, userId, role, hospitalId);
     return overview.metrics;
@@ -59,9 +80,10 @@ export class GovernanceCapaController {
   @Get('gates')
   async getGateMatrix(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getGateMatrix(targetHosp, userId, role, hospitalId);
   }
@@ -69,9 +91,10 @@ export class GovernanceCapaController {
   @Get('recurring-patterns')
   async getRecurringPatterns(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getRecurringPatterns(targetHosp, userId, role, hospitalId);
   }
@@ -79,9 +102,10 @@ export class GovernanceCapaController {
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getAiSummary(targetHosp, userId, role, hospitalId);
   }
@@ -92,9 +116,10 @@ export class GovernanceCapaController {
     @Query('gate') gate: string,
     @Query('status') status: CapaStatus,
     @Query('type') type: CapaType,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getCapas(targetHosp, gate, status, type, userId, role, hospitalId);
   }
@@ -103,9 +128,10 @@ export class GovernanceCapaController {
   async getCapaById(
     @Param('id') id: string,
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.getCapaById(id, targetHosp, userId, role, hospitalId);
   }
@@ -113,9 +139,10 @@ export class GovernanceCapaController {
   @Post()
   async proposeCapa(
     @Body() dto: ProposeCapaDto,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = dto.hospitalId || hospitalId;
     return this.capaService.proposeCapa({ ...dto, hospitalId: targetHosp }, userId, role, hospitalId);
   }
@@ -124,9 +151,10 @@ export class GovernanceCapaController {
   async assignCapa(
     @Param('id') id: string,
     @Body() body: { ownerId: string; ownerRole: string; priority?: CapaPriority; dueAt?: string; hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body.hospitalId || hospitalId;
     return this.capaService.assignCapa(
       id,
@@ -145,9 +173,10 @@ export class GovernanceCapaController {
   async startCapa(
     @Param('id') id: string,
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.startCapa(id, targetHosp, userId, role, hospitalId);
   }
@@ -156,9 +185,10 @@ export class GovernanceCapaController {
   async submitEvidence(
     @Param('id') id: string,
     @Body() body: { evidenceDescription: string; evidenceReference: string; hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body.hospitalId || hospitalId;
     return this.capaService.submitEvidence(
       id,
@@ -175,9 +205,10 @@ export class GovernanceCapaController {
   async verifyCapa(
     @Param('id') id: string,
     @Body() body: { decision: 'VERIFIED' | 'REJECTED'; verificationNotes: string; hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body.hospitalId || hospitalId;
     return this.capaService.verifyCapa(
       id,
@@ -194,9 +225,10 @@ export class GovernanceCapaController {
   async reviewEffectiveness(
     @Param('id') id: string,
     @Body() body: { outcome: EffectivenessOutcome; rationale: string; hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body.hospitalId || hospitalId;
     return this.capaService.reviewEffectiveness(
       id,
@@ -213,9 +245,10 @@ export class GovernanceCapaController {
   async closeCapa(
     @Param('id') id: string,
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.capaService.closeCapa(id, targetHosp, userId, role, hospitalId);
   }

@@ -7,6 +7,7 @@ import { VoiceConfirmationModal } from './VoiceConfirmationModal';
 import { LanguageSelector, SupportedLang } from './LanguageSelector';
 import { SpeechService } from '../../services/speech.service';
 import { useRouter } from 'next/navigation';
+import { apiRequest } from '../../lib/api';
 
 interface VoiceAssistantProps {
   userRole?: string;
@@ -105,25 +106,14 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
     setState('PROCESSING');
 
     try {
-      const response = await fetch('/api/v1/voice/command', {
+      const data = await apiRequest('/v1/voice/command', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
         body: JSON.stringify({
           transcript: rawTranscript,
           language,
           useDemoProvider: useDemoFallback,
         }),
       });
-
-      if (!response.ok) {
-        const errJson = await response.json();
-        throw new Error(errJson.message || 'Voice command failed');
-      }
-
-      const data = await response.json();
       setIntent(data.intent);
       setDisplayText(data.displayText);
       setSpokenResponse(data.spokenResponse);
@@ -156,21 +146,10 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
     setState('EXECUTING');
 
     try {
-      const response = await fetch('/api/v1/voice/confirm', {
+      const data = await apiRequest('/v1/voice/confirm', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
         body: JSON.stringify({ confirmationToken }),
       });
-
-      if (!response.ok) {
-        const errJson = await response.json();
-        throw new Error(errJson.message || 'Action confirmation failed');
-      }
-
-      const data = await response.json();
       setDisplayText(data.displayText);
       setSpokenResponse(data.spokenResponse);
       setState('RESPONDING');

@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as dotenv from 'dotenv';
+import * as cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { EnvironmentSafetyService } from './common/environment-safety.service';
 
@@ -29,9 +30,22 @@ async function bootstrap() {
     envSafety.assertProductionSafety();
   }
 
-  // Enable CORS for frontend integration
+  // Parse HttpOnly session cookies for browser authentication
+  app.use(cookieParser());
+
+  // Enable CORS with credentials for configured frontend origin(s); never allow '*' with credentials
+  const rawOrigins = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '';
+  const allowedOrigins = rawOrigins
+    .split(',')
+    .map((o) => o.trim())
+    .filter((o) => o.length > 0 && o !== '*');
+
+  if (allowedOrigins.length === 0 && validation.environment !== 'PRODUCTION' && validation.environment !== 'PILOT') {
+    allowedOrigins.push('http://localhost:3000');
+  }
+
   app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
     credentials: true,
   });
 
@@ -62,8 +76,14 @@ async function bootstrap() {
 
   const port = process.env.PORT || 4000;
   await app.listen(port);
-  logger.log(`🏥 Health Center Hub Backend API running on: http://localhost:${port}/api/v1`);
-  logger.log(`📘 OpenAPI Swagger Documentation: http://localhost:${port}/api/docs`);
+  logger.log(`==================================================`);
+  if (validation.environment === 'PRODUCTION' || validation.environment === 'PILOT') {
+    logger.log(`Health Center Hub Backend API listening on port ${port} (prefix: /api, tier: ${validation.environment})`);
+  } else {
+    logger.log(`Health Center Hub Backend API running on: http://localhost:${port}/api`);
+    logger.log(`OpenAPI Swagger Documentation: http://localhost:${port}/api/docs`);
+  }
+  logger.log(`==================================================`);
 }
 
 bootstrap();

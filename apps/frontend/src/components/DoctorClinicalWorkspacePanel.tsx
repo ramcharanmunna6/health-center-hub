@@ -60,7 +60,7 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
 
   const loadOverview = async () => {
     try {
-      const data = await apiRequest('/api/v1/clinical-workspace/overview');
+      const data = await apiRequest('/v1/clinical-workspace/overview');
       setOverviewData(data);
     } catch (err: any) {
       // Graceful fallback for demo or dev environment
@@ -69,7 +69,7 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
 
   const loadWorklist = async () => {
     try {
-      const data = await apiRequest('/api/v1/clinical-workspace/worklist');
+      const data = await apiRequest('/v1/clinical-workspace/worklist');
       setWorklistData(data);
     } catch (err: any) {}
   };
@@ -80,7 +80,7 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest(`/api/v1/clinical-workspace/search-patients?query=${encodeURIComponent(searchQuery)}`);
+      const res = await apiRequest(`/v1/clinical-workspace/search-patients?query=${encodeURIComponent(searchQuery)}`);
       setSearchResults(res.patients || []);
       if ((res.patients || []).length === 0) {
         setError('No authorized patients found matching query within your hospital tenant scope.');
@@ -97,11 +97,11 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
     setError(null);
     try {
       const [snapRes, timeRes, safeRes, prepRes, noteRes] = await Promise.all([
-        apiRequest(`/api/v1/clinical-workspace/patient/${patientId}/summary`),
-        apiRequest(`/api/v1/clinical-workspace/patient/${patientId}/timeline`),
-        apiRequest(`/api/v1/clinical-workspace/patient/${patientId}/vitals`),
-        apiRequest(`/api/v1/clinical-workspace/patient/${patientId}/consultation-prep`),
-        apiRequest(`/api/v1/clinical-workspace/patient/${patientId}/notes`),
+        apiRequest(`/v1/clinical-workspace/patient/${patientId}/summary`),
+        apiRequest(`/v1/clinical-workspace/patient/${patientId}/timeline`),
+        apiRequest(`/v1/clinical-workspace/patient/${patientId}/vitals`),
+        apiRequest(`/v1/clinical-workspace/patient/${patientId}/consultation-prep`),
+        apiRequest(`/v1/clinical-workspace/patient/${patientId}/notes`),
       ]);
       setSnapshotData(snapRes);
       setTimelineData(timeRes);
@@ -119,7 +119,7 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
     if (!selectedPatientId) return;
     setLoading(true);
     try {
-      const res = await apiRequest('/api/v1/clinical-workspace/ai-summary', {
+      const res = await apiRequest('/v1/clinical-workspace/ai-summary', {
         method: 'POST',
         body: JSON.stringify({
           patientId: selectedPatientId,
@@ -138,7 +138,7 @@ export const DoctorClinicalWorkspacePanel: React.FC = () => {
   const handleReviewNote = async (draftId: string, status: 'APPROVED' | 'REJECTED') => {
     setLoading(true);
     try {
-      await apiRequest(`/api/v1/clinical-workspace/notes/${draftId}/approve`, {
+      await apiRequest(`/v1/clinical-workspace/notes/${draftId}/approve`, {
         method: 'POST',
         body: JSON.stringify({ status }),
       });

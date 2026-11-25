@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   Lightbulb,
   FileCheck,
@@ -128,28 +129,25 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [ovRes, oppRes, thRes, planRes, ctrlRes, lesRes, matRes, aiRes] = await Promise.all([
-        fetch(`/api/v1/governance-improvement/overview?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/opportunities?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/themes?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/plans?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/controls?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/lessons?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/gates?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-improvement/ai-summary?hospitalId=${hospitalId}`),
+      const [ov, opp, th, plan, ctrl, les, mat, ai] = await Promise.all([
+        apiRequest(`/v1/governance-improvement/overview?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/opportunities?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/themes?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/plans?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/controls?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/lessons?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/gates?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-improvement/ai-summary?hospitalId=${hospitalId}`).catch(() => null),
       ]);
 
-      if (ovRes.ok) setOverview(await ovRes.json());
-      if (oppRes.ok) setOpportunities(await oppRes.json());
-      if (thRes.ok) setThemes(await thRes.json());
-      if (planRes.ok) setPlans(await planRes.json());
-      if (ctrlRes.ok) setControls(await ctrlRes.json());
-      if (lesRes.ok) setLessons(await lesRes.json());
-      if (matRes.ok) setMatrix(await matRes.json());
-      if (aiRes.ok) {
-        const data = await aiRes.json();
-        setAiSummary(data.aiSummary);
-      }
+      if (ov) setOverview(ov);
+      if (opp) setOpportunities(opp);
+      if (th) setThemes(th);
+      if (plan) setPlans(plan);
+      if (ctrl) setControls(ctrl);
+      if (les) setLessons(les);
+      if (mat) setMatrix(mat);
+      if (ai) setAiSummary(ai.aiSummary);
     } catch (err) {
       console.error('Error loading continuous improvement planning data:', err);
     } finally {
@@ -163,12 +161,10 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
 
   const handleDetectOpportunities = async () => {
     try {
-      const res = await fetch(`/api/v1/governance-improvement/opportunities/detect?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-improvement/opportunities/detect?hospitalId=${hospitalId}`, {
         method: 'POST',
       });
-      if (res.ok) {
-        fetchAllData();
-      }
+      fetchAllData();
     } catch (err) {
       console.error('Error triggering opportunity detection:', err);
     }
@@ -177,14 +173,8 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
   const handleProposePlanSubmit = async () => {
     if (!planTitle || !planObjective) return;
     try {
-      const res = await fetch('/api/v1/governance-improvement/plans', {
+      await apiRequest('/v1/governance-improvement/plans', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'GOVERNANCE_OFFICER_1',
-          'x-user-role': 'CLINICAL_SAFETY_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           hospitalId,
           title: planTitle,
@@ -195,14 +185,11 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
           targetDate: planTargetDate,
         }),
       });
-
-      if (res.ok) {
-        setShowProposePlanModal(false);
-        setPlanTitle('');
-        setPlanObjective('');
-        setPlanProblem('');
-        fetchAllData();
-      }
+      setShowProposePlanModal(false);
+      setPlanTitle('');
+      setPlanObjective('');
+      setPlanProblem('');
+      fetchAllData();
     } catch (err) {
       alert(`Plan Proposal Failed: ${err}`);
     }
@@ -210,37 +197,20 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
 
   const handleApprovePlan = async (planId: string) => {
     try {
-      const res = await fetch(`/api/v1/governance-improvement/plans/${planId}/approve?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-improvement/plans/${planId}/approve?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers: {
-          'x-user-id': 'GOVERNANCE_APPROVER_2',
-          'x-user-role': 'CHIEF_MEDICAL_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
       });
-
-      if (res.ok) {
-        fetchAllData();
-      } else {
-        const err = await res.json();
-        alert(`Approve Failed: ${err.message}`);
-      }
-    } catch (err) {
-      alert(`Approve Failed: ${err}`);
+      fetchAllData();
+    } catch (err: any) {
+      alert(`Approve Failed: ${err.message || err}`);
     }
   };
 
   const handleCreateLessonSubmit = async () => {
     if (!lessonTitle || !lessonBody) return;
     try {
-      const res = await fetch('/api/v1/governance-improvement/lessons', {
+      await apiRequest('/v1/governance-improvement/lessons', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'GOVERNANCE_OFFICER_1',
-          'x-user-role': 'CLINICAL_SAFETY_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           hospitalId,
           title: lessonTitle,
@@ -249,14 +219,11 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
           preventiveRecommendation: lessonRec || lessonTitle,
         }),
       });
-
-      if (res.ok) {
-        setShowCreateLessonModal(false);
-        setLessonTitle('');
-        setLessonBody('');
-        setLessonRec('');
-        fetchAllData();
-      }
+      setShowCreateLessonModal(false);
+      setLessonTitle('');
+      setLessonBody('');
+      setLessonRec('');
+      fetchAllData();
     } catch (err) {
       alert(`Lesson Creation Failed: ${err}`);
     }
@@ -264,18 +231,11 @@ export const GovernanceContinuousImprovementPlanningDashboard: React.FC<{ hospit
 
   const handleConfirmLesson = async (lessonId: string) => {
     try {
-      const res = await fetch(`/api/v1/governance-improvement/lessons/${lessonId}/review?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-improvement/lessons/${lessonId}/review?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'GOVERNANCE_REVIEWER_1',
-          'x-user-role': 'GOVERNANCE_COMMITTEE_MEMBER',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({ confirm: true }),
       });
-
-      if (res.ok) fetchAllData();
+      fetchAllData();
     } catch (err) {
       alert(`Confirm Lesson Failed: ${err}`);
     }

@@ -27,7 +27,7 @@ import {
 
 @ApiTags('Interoperability Exchange')
 @ApiBearerAuth()
-@Controller('api/v1/interoperability-exchange')
+@Controller('v1/interoperability-exchange')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 export class InteroperabilityExchangeController {

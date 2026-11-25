@@ -5,7 +5,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { OperationsService } from './operations.service';
 
 @ApiTags('Hospital Operations Dashboard')
-@Controller('operations')
+@Controller('v1/operations')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class OperationsController {

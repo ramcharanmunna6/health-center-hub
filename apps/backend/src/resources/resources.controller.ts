@@ -7,7 +7,7 @@ import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 
 @ApiTags('Hospital Resources')
-@Controller('resources')
+@Controller('v1/resources')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class ResourcesController {

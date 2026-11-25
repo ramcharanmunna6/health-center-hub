@@ -4,22 +4,41 @@ import {
   Post,
   Query,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceRiskIntelligenceService, TimeWindow } from './governance-risk-intelligence.service';
 
+@ApiTags('Governance Risk Intelligence')
 @Controller('v1/governance-risk')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceRiskIntelligenceController {
   constructor(
     private readonly riskService: GovernanceRiskIntelligenceService,
   ) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'] || 'SYSTEM';
-    const role = headers['x-user-role'] || headers['x-reviewer-role'] || 'SYSTEM_ADMIN';
-    const hospitalId = headers['x-hospital-id'] || 'hospital-1';
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      if (u.role === 'PATIENT' || u.role === 'CAREGIVER') {
+        throw new ForbiddenException('Patients and caregivers cannot access governance risk intelligence');
+      }
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
+    }
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    const userId = headers?.['x-user-id'] || headers?.['x-reviewer-id'] || headers?.userId || 'SYSTEM';
+    const role = headers?.['x-user-role'] || headers?.['x-reviewer-role'] || headers?.role || 'SYSTEM_ADMIN';
+    const hospitalId = headers?.['x-hospital-id'] || headers?.hospitalId || 'hospital-1';
 
     if (role === 'PATIENT' || role === 'CAREGIVER') {
       throw new ForbiddenException('Patients and caregivers cannot access governance risk intelligence');
@@ -32,9 +51,10 @@ export class GovernanceRiskIntelligenceController {
   async getOverview(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.riskService.getOverview(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -43,9 +63,10 @@ export class GovernanceRiskIntelligenceController {
   async getGateRiskMatrix(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.riskService.getGateRiskMatrix(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -54,9 +75,10 @@ export class GovernanceRiskIntelligenceController {
   async getResponsePerformance(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.riskService.getResponsePerformance(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -65,9 +87,10 @@ export class GovernanceRiskIntelligenceController {
   async getTrends(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const overview = await this.riskService.getOverview(targetHosp, window || '30D', userId, role, hospitalId);
     return overview.trends;
@@ -77,9 +100,10 @@ export class GovernanceRiskIntelligenceController {
   async getRecurringPatterns(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.riskService.getRecurringPatternsPublic(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -88,9 +112,10 @@ export class GovernanceRiskIntelligenceController {
   async getSafetyFreezeAnalytics(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.riskService.getSafetyFreezeAnalytics(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -98,9 +123,10 @@ export class GovernanceRiskIntelligenceController {
   @Get('readiness-impact')
   async getReadinessImpact(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const overview = await this.riskService.getOverview(targetHosp, '30D', userId, role, hospitalId);
 
@@ -117,9 +143,10 @@ export class GovernanceRiskIntelligenceController {
   @Post('ai-summary')
   async getAiSummary(
     @Body() body: { hospitalId?: string; window?: TimeWindow },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body?.hospitalId || hospitalId;
     const windowKey = body?.window || '30D';
 
@@ -138,9 +165,10 @@ export class GovernanceRiskIntelligenceController {
   @Post('voice')
   async handleVoiceCommand(
     @Body() body: { intent: string; window?: TimeWindow },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const intent = body?.intent;
     const windowKey = body?.window || '30D';
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 
 interface ReadinessCheckItem {
   code: string;
@@ -47,72 +48,16 @@ export function ProductionOperationsReadinessDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
-
-      // Mock fallback data for preview/standalone rendering if backend unreachable
-      const defaultReport: ReadinessReport = {
-        hospitalId: 'hosp-main-001',
-        environment: 'DEVELOPMENT',
-        version: '1.0.0-m48',
-        overallStatus: 'PASS',
-        checks: [
-          { code: 'CONFIGURATION_VALID', name: 'Runtime Environment & Secret Safety', status: 'PASS', details: 'Environment DEVELOPMENT validated cleanly.' },
-          { code: 'DATABASE_REACHABLE', name: 'PostgreSQL Database Connectivity', status: 'PASS', details: 'PostgreSQL/Supabase canonical connection active.' },
-          { code: 'SCHEMA_VALID', name: 'Prisma Schema Integrity (Zero SQLite)', status: 'PASS', details: 'PostgreSQL canonical schema verified. Zero SQLite dependencies.' },
-          { code: 'AUTHENTICATION_READY', name: 'JWT & Authentication Security', status: 'PASS', details: 'JWT authentication active with RBAC enforcement.' },
-          { code: 'AUDIT_READY', name: 'Audit Trail & Immutable Logging', status: 'PASS', details: 'Audit log service active with IP sanitization ([REDACTED_IP]).' },
-          { code: 'OBSERVABILITY_READY', name: 'Observability, Metrics & Telemetry', status: 'PASS', details: 'Metrics, ErrorReporter, and Tracer active with PHI redaction.' },
-          { code: 'STORAGE_READY', name: 'File Storage Configuration', status: 'PASS', details: 'Storage volume path configured. Private access enforced.' },
-          { code: 'AI_CONFIGURATION_SAFE', name: 'AI Provider & Failure Isolation Safety', status: 'PASS', details: 'AI provider failures isolated cleanly without affecting governance or core auth.' },
-          { code: 'CORS_SAFE', name: 'CORS Origin Security', status: 'PASS', details: 'Allowed CORS origin configured. Wildcard origin prohibited.' },
-          { code: 'SECURITY_CONFIGURATION_SAFE', name: 'Security Headers & Exception Sanitization', status: 'PASS', details: 'Production exception filter active. Zero stack trace leaks.' },
-          { code: 'BACKUP_STATUS_KNOWN', name: 'Database Backup & Recovery Representation', status: 'NOT_VERIFIED', details: 'Backup method: Supabase Managed. PITR: NOT_VERIFIED.' },
-          { code: 'ROLLBACK_PLAN_PRESENT', name: 'Disaster Recovery & Rollback Runbook', status: 'PASS', details: 'Rollback strategy documented in docs/m48-disaster-recovery.md.' },
-        ],
-        m25StateBaseline: '5/5 NOT_VERIFIED | GATES_INCOMPLETE | LEVEL_0 BLOCKED',
-        disclaimer: '[M48 DEPLOYMENT READINESS] Production readiness evaluation complete. NOT_VERIFIED items remain preserved accurately.',
-        evaluatedAt: new Date().toISOString(),
-      };
-
-      const defaultDr: DisasterRecoveryStatus = {
-        databaseProvider: 'PostgreSQL / Supabase Canonical (Zero SQLite)',
-        backupOwnership: 'Platform Engineering & Supabase Infrastructure',
-        backupMethod: 'Daily Logical Database Snapshot / Supabase Infrastructure',
-        backupFrequency: 'Daily (24-hour cycle)',
-        pitrCapabilityStatus: 'NOT_VERIFIED',
-        backupVerificationStatus: 'NOT_VERIFIED',
-        recoveryTestStatus: 'NOT_VERIFIED',
-        rpoStatus: '24 Hours (Engineering Target) / NOT_FORMALLY_APPROVED',
-        rtoStatus: '4 Hours (Engineering Target) / NOT_FORMALLY_APPROVED',
-        drRunbookPath: 'docs/m48-disaster-recovery.md',
-      };
-
-      try {
-        const resReadiness = await fetch(`${apiBase}/system/readiness-check?hospitalId=hosp-main-001`, {
-          headers: { 'x-user-role': 'HOSPITAL_ADMIN' },
-        });
-        if (resReadiness.ok) {
-          const data = await resReadiness.json();
-          setReport(data);
-        } else {
-          setReport(defaultReport);
-        }
-
-        const resDr = await fetch(`${apiBase}/system/disaster-recovery?hospitalId=hosp-main-001`, {
-          headers: { 'x-user-role': 'HOSPITAL_ADMIN' },
-        });
-        if (resDr.ok) {
-          const dataDr = await resDr.json();
-          setDrStatus(dataDr.drStatus || dataDr);
-        } else {
-          setDrStatus(defaultDr);
-        }
-      } catch {
-        setReport(defaultReport);
-        setDrStatus(defaultDr);
-      }
+      const [dataReadiness, dataDr] = await Promise.all([
+        apiRequest('/v1/system/readiness-check?hospitalId=hosp-main-001'),
+        apiRequest('/v1/system/disaster-recovery?hospitalId=hosp-main-001'),
+      ]);
+      setReport(dataReadiness);
+      setDrStatus(dataDr.drStatus || dataDr);
     } catch (e: any) {
-      setError(e.message);
+      setReport(null);
+      setDrStatus(null);
+      setError(e.message || 'Failed to load production operations readiness.');
     } finally {
       setLoading(false);
     }

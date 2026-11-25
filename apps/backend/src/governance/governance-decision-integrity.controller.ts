@@ -5,13 +5,20 @@ import {
   Param,
   Body,
   Query,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceDecisionIntegrityService } from './governance-decision-integrity.service';
 
-@Controller('api/v1/governance-integrity')
+@ApiTags('Governance Decision Integrity')
+@Controller('v1/governance-integrity')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceDecisionIntegrityController {
   constructor(private readonly integrityService: GovernanceDecisionIntegrityService) {}
 
@@ -24,22 +31,25 @@ export class GovernanceDecisionIntegrityController {
     @Query('packageId') packageId: string,
     @Query('reviewId') reviewId: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !packageId) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole || !packageId) {
       throw new BadRequestException('Missing required parameters (userId, role, packageId).');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || hospitalId || 'hosp-1';
     return this.integrityService.evaluateDecisionPreconditions(
       targetHospitalId,
       packageId,
       gateKey,
       reviewId,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || hospitalId,
     );
   }
 
@@ -52,22 +62,25 @@ export class GovernanceDecisionIntegrityController {
     @Body('packageId') packageId: string,
     @Body('gateKey') gateKey: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !packageId || !gateKey) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole || !packageId || !gateKey) {
       throw new BadRequestException('Missing required parameters (userId, role, packageId, gateKey).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || hospitalId || 'hosp-1';
     return this.integrityService.evaluateDecisionPreconditions(
       targetHospitalId,
       packageId,
       gateKey,
       reviewId,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || hospitalId,
     );
   }
 
@@ -81,23 +94,26 @@ export class GovernanceDecisionIntegrityController {
     @Body('rationale') rationale: string,
     @Body('evidenceReference') evidenceReference: string,
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !decision || !rationale) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole || !decision || !rationale) {
       throw new BadRequestException('Missing required parameters (userId, role, decision, rationale).');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || hospitalId || 'hosp-1';
     return this.integrityService.validateAndFinalizeDecision(
       targetHospitalId,
       reviewId,
       decision,
       rationale,
       evidenceReference,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || hospitalId,
     );
   }
 
@@ -107,15 +123,18 @@ export class GovernanceDecisionIntegrityController {
   @Get('readiness')
   async calculateControlledActivationReadiness(
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
-    return this.integrityService.calculateControlledActivationReadiness(targetHospitalId, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || hospitalId || 'hosp-1';
+    return this.integrityService.calculateControlledActivationReadiness(targetHospitalId, uid, urole, userHosp || hospitalId);
   }
 
   /**
@@ -124,15 +143,18 @@ export class GovernanceDecisionIntegrityController {
   @Post('activation-check')
   async runActivationCheck(
     @Body('hospitalId') bodyHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = bodyHospitalId || hospitalId || 'hosp-1';
-    return this.integrityService.calculateControlledActivationReadiness(targetHospitalId, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = bodyHospitalId || userHosp || hospitalId || 'hosp-1';
+    return this.integrityService.calculateControlledActivationReadiness(targetHospitalId, uid, urole, userHosp || hospitalId);
   }
 
   /**
@@ -143,21 +165,24 @@ export class GovernanceDecisionIntegrityController {
     @Param('packageId') packageId: string,
     @Param('gateKey') gateKey: string,
     @Query('hospitalId') queryHospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = queryHospitalId || hospitalId || 'hosp-1';
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = queryHospitalId || userHosp || hospitalId || 'hosp-1';
     return this.integrityService.generateAiIntegritySummary(
       targetHospitalId,
       packageId,
       gateKey,
-      userId,
-      role,
-      hospitalId,
+      uid,
+      urole,
+      userHosp || hospitalId,
     );
   }
 
@@ -170,11 +195,13 @@ export class GovernanceDecisionIntegrityController {
     @Body('intent') intent: string,
     @Body('packageId') packageId: string,
     @Body('gateKey') gateKey: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !intent) {
+    const uid = req?.user?.id || (typeof req === 'string' ? req : undefined);
+    const urole = req?.user?.role || (typeof req === 'string' ? role : undefined);
+    if (!uid || !urole || !intent) {
       throw new BadRequestException('Missing required voice parameters.');
     }
 
@@ -189,8 +216,9 @@ export class GovernanceDecisionIntegrityController {
       throw new ForbiddenException(`Voice command intent '${intent}' is not authorized for decision integrity module.`);
     }
 
-    const targetHospitalId = hospitalId || 'hosp-1';
-    const readiness = await this.integrityService.calculateControlledActivationReadiness(targetHospitalId, userId, role, hospitalId);
+    const userHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId;
+    const targetHospitalId = userHosp || hospitalId || 'hosp-1';
+    const readiness = await this.integrityService.calculateControlledActivationReadiness(targetHospitalId, uid, urole, userHosp || hospitalId);
 
     return {
       intent,

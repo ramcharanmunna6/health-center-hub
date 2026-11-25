@@ -16,7 +16,7 @@ export const DoctorQueueView: React.FC = () => {
   const fetchQueue = async () => {
     setLoading(true);
     try {
-      const data = await apiRequest('/api/v1/queues');
+      const data = await apiRequest('/v1/queues');
       setQueues(data || []);
     } catch (err) {
       console.error('Failed to load doctor queue', err);
@@ -28,7 +28,7 @@ export const DoctorQueueView: React.FC = () => {
   const handleUpdateStatus = async (queueId: string, status: string) => {
     setUpdatingId(queueId);
     try {
-      await apiRequest(`/api/v1/queues/${queueId}/status`, {
+      await apiRequest(`/v1/queues/${queueId}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });

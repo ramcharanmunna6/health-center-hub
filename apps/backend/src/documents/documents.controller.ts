@@ -53,10 +53,13 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Securely stream and download document file by ID' })
   async downloadFile(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
     const { document, fileStream } = await this.documentsService.getDownloadStream(id, req.user);
+    const safeFileName = (document.fileName || 'document').replace(/[^a-zA-Z0-9_.-]/g, '_');
 
     res.set({
       'Content-Type': document.mimeType,
-      'Content-Disposition': `inline; filename="${document.fileName}"`,
+      'Content-Disposition': `inline; filename="${safeFileName}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
     });
 
     fileStream.pipe(res);

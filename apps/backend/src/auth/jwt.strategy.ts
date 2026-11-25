@@ -1,13 +1,20 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { AUTH_COOKIE_NAME } from './auth-cookie.util';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private prisma: PrismaService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        // 1. Authorization: Bearer <JWT> (backward compatibility / API clients)
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        // 2. HttpOnly session cookie for browser clients
+        (req: Request) => req?.cookies?.[AUTH_COOKIE_NAME] || null,
+      ]),
       ignoreExpiration: false,
       secretOrKey: process.env.JWT_SECRET || 'dev-secret-key-health-center-hub-2026',
     });

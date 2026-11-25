@@ -5,35 +5,44 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceReviewWorkspaceService } from './governance-review-workspace.service';
 
-@Controller('api/v1/governance-review-workspace')
+@ApiTags('Governance Review Workspace')
+@Controller('v1/governance-review-workspace')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceReviewWorkspaceController {
   constructor(private readonly workspaceService: GovernanceReviewWorkspaceService) {}
 
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, 'HOSPITAL', hid, uid, r);
   }
 
   @Get('gates')
   async getGatesWorkspace(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, 'GATE', 'ALL', uid, r);
   }
 
@@ -41,12 +50,13 @@ export class GovernanceReviewWorkspaceController {
   async getGateWorkspaceById(
     @Param('id') gateId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, 'GATE', gateId, uid, r);
   }
 
@@ -54,12 +64,13 @@ export class GovernanceReviewWorkspaceController {
   async getControlWorkspace(
     @Param('id') controlId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, 'CONTROL', controlId, uid, r);
   }
 
@@ -67,22 +78,24 @@ export class GovernanceReviewWorkspaceController {
   async getEvidenceWorkspace(
     @Param('id') evidenceId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, 'EVIDENCE', evidenceId, uid, r);
   }
 
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
+    @Request() req?: any,
+    role?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.getAiWorkspaceSummary(hid, r);
   }
 
@@ -94,12 +107,13 @@ export class GovernanceReviewWorkspaceController {
       subjectType: string;
       subjectId: string;
     },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createOrGetWorkspace(hid, body.subjectType, body.subjectId, uid, r);
   }
 
@@ -107,12 +121,13 @@ export class GovernanceReviewWorkspaceController {
   async refreshWorkspace(
     @Param('id') workspaceId: string,
     @Query('hospitalId') hospitalId?: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.refreshWorkspace(workspaceId, hid, uid, r);
   }
 
@@ -120,12 +135,13 @@ export class GovernanceReviewWorkspaceController {
   async addReviewNote(
     @Param('id') workspaceId: string,
     @Body() body: { noteText: string; hospitalId?: string },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.addReviewNote(workspaceId, hid, body.noteText, uid, r);
   }
 
@@ -143,12 +159,13 @@ export class GovernanceReviewWorkspaceController {
       dueAt?: string;
       hospitalId?: string;
     },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.createEvidenceRequest(workspaceId, hid, body, uid, r);
   }
 
@@ -156,12 +173,13 @@ export class GovernanceReviewWorkspaceController {
   async markItemReviewed(
     @Param('id') workspaceId: string,
     @Body() body: { entityType: string; entityId: string; hospitalId?: string },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.markItemReviewed(
       workspaceId,
       hid,
@@ -176,12 +194,13 @@ export class GovernanceReviewWorkspaceController {
   async initiateDecisionHandoff(
     @Param('id') workspaceId: string,
     @Body() body: { gateId: string; hospitalId?: string },
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @Request() req?: any,
+    role?: string,
+    userId?: string,
   ) {
-    const hid = body.hospitalId || 'hospital-1';
-    const r = role || 'HOSPITAL_ADMIN';
-    const uid = userId || 'user-admin-1';
+    const r = req?.user?.role || (typeof req === 'string' ? req : role) || 'HOSPITAL_ADMIN';
+    const uid = req?.user?.id || (typeof req === 'string' ? role : userId) || 'user-admin-1';
+    const hid = body.hospitalId || req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || 'hospital-1';
     return this.workspaceService.initiateDecisionHandoff(workspaceId, hid, body.gateId, uid, r);
   }
 }

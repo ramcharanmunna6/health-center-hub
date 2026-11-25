@@ -6,20 +6,49 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   UseGuards,
+  Request,
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   CdsSafetyService,
   ReportAdverseEventDto,
   ResolveAdverseEventDto,
 } from './cds-safety.service';
 
-@Controller('api/v1/cds')
+@ApiTags('Clinical Decision Support & Adverse Events')
+@Controller('v1/cds')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class CdsSafetyController {
   constructor(private readonly cdsSafetyService: CdsSafetyService) {}
+
+  private resolveAuth(req: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (typeof req === 'string') {
+      return {
+        userId: req,
+        role: fallbackUserId,
+        hospitalId: fallbackRole,
+      };
+    }
+    return {
+      userId: fallbackUserId,
+      role: fallbackRole,
+      hospitalId: fallbackHospitalId,
+    };
+  }
 
   /**
    * Report a new Clinical Adverse Event / Drug Safety Incident
@@ -27,14 +56,16 @@ export class CdsSafetyController {
   @Post('adverse-events')
   async reportAdverseEvent(
     @Body() dto: ReportAdverseEventDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.cdsSafetyService.reportAdverseEvent(dto, userId, role, hospitalId);
+    return this.cdsSafetyService.reportAdverseEvent(dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -44,15 +75,17 @@ export class CdsSafetyController {
   async getPatientAdverseEvents(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.cdsSafetyService.getPatientAdverseEvents(patientId, targetHospitalId, userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    return this.cdsSafetyService.getPatientAdverseEvents(patientId, targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -61,14 +94,16 @@ export class CdsSafetyController {
   @Get('adverse-events/hospital/:hospitalId')
   async getHospitalAdverseEvents(
     @Param('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.cdsSafetyService.getHospitalAdverseEvents(hospitalId, userId, role, actorHospitalId);
+    return this.cdsSafetyService.getHospitalAdverseEvents(hospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -78,14 +113,16 @@ export class CdsSafetyController {
   async resolveAdverseEvent(
     @Param('id') eventId: string,
     @Body() dto: ResolveAdverseEventDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.cdsSafetyService.resolveAdverseEvent(eventId, dto, userId, role, actorHospitalId);
+    return this.cdsSafetyService.resolveAdverseEvent(eventId, dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -95,15 +132,17 @@ export class CdsSafetyController {
   async evaluatePatientCds(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.cdsSafetyService.evaluatePatientCds(patientId, targetHospitalId, userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    return this.cdsSafetyService.evaluatePatientCds(patientId, targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -113,15 +152,17 @@ export class CdsSafetyController {
   async getAiCdsSummary(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.cdsSafetyService.getAiCdsSummary(patientId, targetHospitalId, userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    return this.cdsSafetyService.getAiCdsSummary(patientId, targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -131,14 +172,16 @@ export class CdsSafetyController {
   async exportFhirAdverseEventBundle(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.cdsSafetyService.exportFhirAdverseEventBundle(patientId, targetHospitalId, userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    return this.cdsSafetyService.exportFhirAdverseEventBundle(patientId, targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   AlertTriangle,
   ShieldAlert,
@@ -63,35 +64,17 @@ export const GovernanceEarlyWarningDashboard: React.FC<{ hospitalId: string }> =
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-      };
-
-      const [resOverview, resMatrix, resWarnings, resAi] = await Promise.all([
-        fetch(`/api/v1/governance-early-warning/overview?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
-        fetch(`/api/v1/governance-early-warning/gates?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
-        fetch(`/api/v1/governance-early-warning/warnings?hospitalId=${hospitalId}`, { headers }),
-        fetch(`/api/v1/governance-early-warning/ai-summary?hospitalId=${hospitalId}&window=${windowKey}`, { headers }),
+      const [ov, mat, warn, ai] = await Promise.all([
+        apiRequest(`/v1/governance-early-warning/overview?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
+        apiRequest(`/v1/governance-early-warning/gates?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
+        apiRequest(`/v1/governance-early-warning/warnings?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-early-warning/ai-summary?hospitalId=${hospitalId}&window=${windowKey}`).catch(() => null),
       ]);
 
-      if (resOverview.ok) {
-        const data = await resOverview.json();
-        setOverview(data);
-      }
-      if (resMatrix.ok) {
-        const data = await resMatrix.json();
-        setMatrix(data.matrix || {});
-      }
-      if (resWarnings.ok) {
-        const data = await resWarnings.json();
-        setWarnings(data.warnings || []);
-      }
-      if (resAi.ok) {
-        const data = await resAi.json();
-        setAiSummary(data.aiSummary || '');
-      }
+      if (ov) setOverview(ov);
+      if (mat) setMatrix(mat.matrix || {});
+      if (warn) setWarnings(warn.warnings || []);
+      if (ai) setAiSummary(ai.aiSummary || '');
     } catch (err) {
       console.error('Failed to fetch governance early warning data', err);
     } finally {
@@ -105,20 +88,10 @@ export const GovernanceEarlyWarningDashboard: React.FC<{ hospitalId: string }> =
 
   const handleAcknowledge = async (id: string) => {
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-      };
-
-      const res = await fetch(`/api/v1/governance-early-warning/${id}/acknowledge?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-early-warning/${id}/acknowledge?hospitalId=${hospitalId}`, {
         method: 'PATCH',
-        headers,
       });
-
-      if (res.ok) {
-        fetchDashboardData();
-      }
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to acknowledge warning', err);
     }

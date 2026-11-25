@@ -5,18 +5,24 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   UseGuards,
   HttpCode,
   HttpStatus,
+  Request,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceCapaEffectivenessService,
   AssessCapaDto,
   HumanReviewDto,
 } from './governance-capa-effectiveness.service';
 
-@Controller('governance-capa-effectiveness')
+@ApiTags('Governance CAPA Effectiveness')
+@Controller('v1/governance-capa-effectiveness')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceCapaEffectivenessController {
   constructor(
     private readonly effectivenessService: GovernanceCapaEffectivenessService,
@@ -25,73 +31,95 @@ export class GovernanceCapaEffectivenessController {
   @Get('overview')
   async getOverview(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getOverview(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || requestHospitalId;
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getOverview(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('gates')
   async getFiveGateMatrix(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getFiveGateMatrix(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getFiveGateMatrix(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('trends')
   async getBeforeAfterMetrics(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getBeforeAfterMetrics(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getBeforeAfterMetrics(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('recurrence')
   async getRecurrenceMonitor(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getRecurrenceMonitor(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getRecurrenceMonitor(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('review-queue')
   async getReviewQueue(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getReviewQueue(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getReviewQueue(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get('ai-summary')
   async getAiSummary(
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getAiSummary(targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getAiSummary(targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Get(':capaId')
   async getAssessmentByCapaId(
     @Param('capaId') capaId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.getAssessmentByCapaId(capaId, targetHospitalId, role, requestHospitalId || targetHospitalId);
+    const urole = req?.user?.role || (typeof req === 'string' ? req : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.getAssessmentByCapaId(capaId, targetHospitalId, urole, reqHosp || targetHospitalId);
   }
 
   @Post(':capaId/assess')
@@ -100,12 +128,16 @@ export class GovernanceCapaEffectivenessController {
     @Param('capaId') capaId: string,
     @Query('hospitalId') hospitalId: string,
     @Body() dto: AssessCapaDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.assessCapaEffectiveness(capaId, targetHospitalId, dto, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.assessCapaEffectiveness(capaId, targetHospitalId, dto, uid, urole, reqHosp || targetHospitalId);
   }
 
   @Post(':capaId/human-review')
@@ -114,11 +146,15 @@ export class GovernanceCapaEffectivenessController {
     @Param('capaId') capaId: string,
     @Query('hospitalId') hospitalId: string,
     @Body() dto: HumanReviewDto,
-    @Headers('x-user-id') userId: string = 'SYSTEM',
-    @Headers('x-user-role') role: string = 'SYSTEM_ADMIN',
-    @Headers('x-hospital-id') requestHospitalId?: string,
+    @Request() req?: any,
+    userId: string = 'SYSTEM',
+    role: string = 'SYSTEM_ADMIN',
+    requestHospitalId?: string,
   ) {
-    const targetHospitalId = hospitalId || requestHospitalId || 'default-hospital-id';
-    return this.effectivenessService.submitHumanReview(capaId, targetHospitalId, dto, userId, role, requestHospitalId || targetHospitalId);
+    const uid = req?.user?.id || (typeof req === 'string' ? req : userId) || 'SYSTEM';
+    const urole = req?.user?.role || (typeof req === 'string' ? role : role) || 'SYSTEM_ADMIN';
+    const reqHosp = req?.user?.doctor?.hospitalId || req?.user?.staff?.hospitalId || (typeof req === 'string' ? requestHospitalId : role);
+    const targetHospitalId = hospitalId || reqHosp || 'default-hospital-id';
+    return this.effectivenessService.submitHumanReview(capaId, targetHospitalId, dto, uid, urole, reqHosp || targetHospitalId);
   }
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -117,19 +118,19 @@ export const GovernanceAssuranceDashboard: React.FC<{ hospitalId: string }> = ({
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [ovRes, ctrlRes, gapRes, gateRes] = await Promise.all([
-        fetch(`/api/v1/governance-assurance/overview?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-assurance/controls?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-assurance/gaps?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-assurance/gates?hospitalId=${hospitalId}`),
+      const [ov, ctrl, gap, gate] = await Promise.all([
+        apiRequest(`/v1/governance-assurance/overview?hospitalId=${hospitalId}`),
+        apiRequest(`/v1/governance-assurance/controls?hospitalId=${hospitalId}`),
+        apiRequest(`/v1/governance-assurance/gaps?hospitalId=${hospitalId}`),
+        apiRequest(`/v1/governance-assurance/gates?hospitalId=${hospitalId}`),
       ]);
 
-      if (ovRes.ok) setOverview(await ovRes.json());
-      if (ctrlRes.ok) setControls(await ctrlRes.json());
-      if (gapRes.ok) setGaps(await gapRes.json());
-      if (gateRes.ok) setGateMatrix(await gateRes.json());
+      setOverview(ov);
+      setControls(ctrl);
+      setGaps(gap);
+      setGateMatrix(gate);
     } catch {
-      // Fallback preview baseline if offline
+      // Explicit failure: leave state empty rather than faking data
     } finally {
       setLoading(false);
     }
@@ -144,9 +145,8 @@ export const GovernanceAssuranceDashboard: React.FC<{ hospitalId: string }> = ({
     if (!selectedControl) return;
 
     try {
-      const res = await fetch(`/api/v1/governance-assurance/controls/${selectedControl.id}/review`, {
+      await apiRequest(`/v1/governance-assurance/controls/${selectedControl.id}/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
           reviewDecision,
@@ -154,12 +154,9 @@ export const GovernanceAssuranceDashboard: React.FC<{ hospitalId: string }> = ({
           notes: reviewNotes,
         }),
       });
-
-      if (res.ok) {
-        setSelectedControl(null);
-        setReviewNotes('');
-        fetchData();
-      }
+      setSelectedControl(null);
+      setReviewNotes('');
+      fetchData();
     } catch {
       // Handled
     }

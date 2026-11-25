@@ -32,7 +32,7 @@ export const PatientQueueCard: React.FC<PatientQueueCardProps> = ({
 
   const fetchTokenDetails = async () => {
     try {
-      const data = await apiRequest(`/api/v1/queues/token/${appointmentId}`);
+      const data = await apiRequest(`/v1/queues/token/${appointmentId}`);
       setTokenInfo(data);
     } catch (err: any) {
       console.error('Failed to fetch patient queue token details', err);
@@ -43,7 +43,7 @@ export const PatientQueueCard: React.FC<PatientQueueCardProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest('/api/v1/queues/check-in', {
+      const res = await apiRequest('/v1/queues/check-in', {
         method: 'POST',
         body: JSON.stringify({ appointmentId }),
       });

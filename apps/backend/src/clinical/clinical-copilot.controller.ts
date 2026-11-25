@@ -6,9 +6,13 @@ import {
   Body,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   ClinicalCopilotService,
   AssembleContextDto,
@@ -23,12 +27,38 @@ import {
   UpdateTaskStatusDto,
 } from './care-plan.service';
 
-@Controller('api/v1/clinical-copilot')
+@ApiTags('Clinical Co-Pilot & Care Plans')
+@Controller('v1/clinical-copilot')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class ClinicalCopilotController {
   constructor(
     private readonly copilotService: ClinicalCopilotService,
     private readonly carePlanService: CarePlanService,
   ) {}
+
+  private resolveAuth(req: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (typeof req === 'string') {
+      return {
+        userId: req,
+        role: fallbackUserId,
+        hospitalId: fallbackRole,
+      };
+    }
+    return {
+      userId: fallbackUserId,
+      role: fallbackRole,
+      hospitalId: fallbackHospitalId,
+    };
+  }
 
   /**
    * Assemble minimum-necessary consultation context & AI summary
@@ -36,14 +66,16 @@ export class ClinicalCopilotController {
   @Post('consultation/context')
   async assembleConsultationContext(
     @Body() dto: AssembleContextDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.copilotService.assembleConsultationContext(dto, userId, role, hospitalId);
+    return this.copilotService.assembleConsultationContext(dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -52,14 +84,16 @@ export class ClinicalCopilotController {
   @Post('notes/draft')
   async draftClinicalNote(
     @Body() dto: DraftNoteDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.copilotService.draftClinicalNote(dto, userId, role, hospitalId);
+    return this.copilotService.draftClinicalNote(dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -69,14 +103,16 @@ export class ClinicalCopilotController {
   async reviewClinicalNote(
     @Param('id') noteId: string,
     @Body() dto: ReviewNoteDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.copilotService.reviewClinicalNote(noteId, dto, userId, role, hospitalId);
+    return this.copilotService.reviewClinicalNote(noteId, dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -85,14 +121,16 @@ export class ClinicalCopilotController {
   @Post('care-plans/propose')
   async proposeCarePlan(
     @Body() dto: ProposeCarePlanDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.carePlanService.proposeCarePlan(dto, userId, role, hospitalId);
+    return this.carePlanService.proposeCarePlan(dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -102,14 +140,16 @@ export class ClinicalCopilotController {
   async approveCarePlan(
     @Param('id') planId: string,
     @Body() dto: ApproveCarePlanDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.carePlanService.approveCarePlan(planId, dto, userId, role, hospitalId);
+    return this.carePlanService.approveCarePlan(planId, dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -119,15 +159,17 @@ export class ClinicalCopilotController {
   async getPatientCarePlans(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') actorHospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    actorHospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, actorHospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    const targetHospitalId = hospitalId || actorHospitalId || 'hosp-1';
-    return this.carePlanService.getPatientCarePlans(patientId, targetHospitalId, userId, role, actorHospitalId);
+    const targetHospitalId = hospitalId || auth.hospitalId || 'hosp-1';
+    return this.carePlanService.getPatientCarePlans(patientId, targetHospitalId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -137,14 +179,16 @@ export class ClinicalCopilotController {
   async updateTaskStatus(
     @Param('taskId') taskId: string,
     @Body() dto: UpdateTaskStatusDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.carePlanService.updateTaskStatus(taskId, dto, userId, role, hospitalId);
+    return this.carePlanService.updateTaskStatus(taskId, dto, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -153,13 +197,15 @@ export class ClinicalCopilotController {
   @Post('referral-synthesis')
   async synthesizeReferral(
     @Body() dto: ReferralSynthesisDto,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers.');
     }
-    return this.copilotService.synthesizeReferral(dto, userId, role, hospitalId);
+    return this.copilotService.synthesizeReferral(dto, auth.userId, auth.role, auth.hospitalId);
   }
 }

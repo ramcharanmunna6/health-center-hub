@@ -5,57 +5,74 @@ import {
   Patch,
   Param,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { GovernanceIncidentResponseService } from './governance-incident-response.service';
 
+@ApiTags('Governance Incident Response')
 @Controller('v1/governance-incidents')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceIncidentResponseController {
   constructor(
     private readonly incidentService: GovernanceIncidentResponseService,
   ) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'];
-    const role = headers['x-user-role'] || headers['x-reviewer-role'];
-    const hospitalId = headers['x-hospital-id'];
-
-    if (!userId || !role || !hospitalId) {
-      throw new BadRequestException(
-        'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
-      );
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
     }
-
-    return { userId, role, hospitalId };
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    if (headers && typeof headers === 'object') {
+      const userId = headers['x-user-id'] || headers['x-reviewer-id'] || headers.userId || headers.id;
+      const role = headers['x-user-role'] || headers['x-reviewer-role'] || headers.role;
+      const hospitalId = headers['x-hospital-id'] || headers.hospitalId || 'hospital-1';
+      if (userId && role) {
+        return { userId, role, hospitalId };
+      }
+    }
+    throw new BadRequestException(
+      'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
+    );
   }
 
   @Get()
-  async getIncidents(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getIncidents(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const dashboard = await this.incidentService.getDashboardOverview(hospitalId, userId, role, hospitalId);
     return dashboard.incidents;
   }
 
   @Get('dashboard')
-  async getDashboard(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getDashboard(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.incidentService.getDashboardOverview(hospitalId, userId, role, hospitalId);
   }
 
   @Get('readiness-impact')
-  async getReadinessImpact(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getReadinessImpact(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.incidentService.getDashboardOverview(hospitalId, userId, role, hospitalId);
   }
 
   @Get(':incidentId')
   async getIncidentDetail(
     @Param('incidentId') incidentId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const dashboard = await this.incidentService.getDashboardOverview(hospitalId, userId, role, hospitalId);
     const item = dashboard.incidents.find((i: any) => i.id === incidentId);
     if (!item) {
@@ -67,9 +84,10 @@ export class GovernanceIncidentResponseController {
   @Post()
   async createIncident(
     @Body() body: { gateKey: string; changeType: string; eventId?: string; severity?: string; title?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { hospitalId } = this.extractHeaders(headers);
+    const { hospitalId } = this.extractHeaders(req, headers);
     if (!body?.gateKey || !body?.changeType) {
       throw new BadRequestException('Missing gateKey or changeType in request body');
     }
@@ -79,9 +97,10 @@ export class GovernanceIncidentResponseController {
   @Patch(':incidentId/acknowledge')
   async acknowledgeIncident(
     @Param('incidentId') incidentId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.incidentService.acknowledgeIncident(hospitalId, incidentId, userId, role, hospitalId);
   }
 
@@ -89,9 +108,10 @@ export class GovernanceIncidentResponseController {
   async assignIncident(
     @Param('incidentId') incidentId: string,
     @Body() body: { ownerId: string; ownerRole: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     if (!body?.ownerId || !body?.ownerRole) {
       throw new BadRequestException('Missing ownerId or ownerRole in request body');
     }
@@ -110,9 +130,10 @@ export class GovernanceIncidentResponseController {
   async escalateIncident(
     @Param('incidentId') incidentId: string,
     @Body() body: { reason: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.incidentService.escalateIncident(
       hospitalId,
       incidentId,
@@ -127,9 +148,10 @@ export class GovernanceIncidentResponseController {
   async resolveIncident(
     @Param('incidentId') incidentId: string,
     @Body() body: { resolutionSummary: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     if (!body?.resolutionSummary) {
       throw new BadRequestException('Missing resolutionSummary in request body');
     }
@@ -147,9 +169,10 @@ export class GovernanceIncidentResponseController {
   async closeIncident(
     @Param('incidentId') incidentId: string,
     @Body() body: { closureNotes?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.incidentService.closeIncident(
       hospitalId,
       incidentId,
@@ -163,9 +186,10 @@ export class GovernanceIncidentResponseController {
   @Post('ai-summary')
   async getAiSummary(
     @Body() body: { hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body?.hospitalId || hospitalId;
 
     const dashboard = await this.incidentService.getDashboardOverview(targetHosp, userId, role, hospitalId);
@@ -183,9 +207,10 @@ export class GovernanceIncidentResponseController {
   @Post('voice')
   async handleVoiceCommand(
     @Body() body: { intent: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const intent = body?.intent;
 
     const allowedIntents = [

@@ -4,9 +4,13 @@ import {
   Patch,
   Param,
   Query,
-  Headers,
+  UseGuards,
+  Request,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceEarlyWarningService,
   TimeWindow,
@@ -14,16 +18,31 @@ import {
   WarningSeverity,
 } from './governance-early-warning.service';
 
+@ApiTags('Governance Early Warning')
 @Controller('v1/governance-early-warning')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceEarlyWarningController {
   constructor(
     private readonly earlyWarningService: GovernanceEarlyWarningService,
   ) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'] || 'SYSTEM';
-    const role = headers['x-user-role'] || headers['x-reviewer-role'] || 'SYSTEM_ADMIN';
-    const hospitalId = headers['x-hospital-id'] || 'hospital-1';
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      if (u.role === 'PATIENT' || u.role === 'CAREGIVER') {
+        throw new ForbiddenException('Patients and caregivers cannot access governance early warning intelligence');
+      }
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
+    }
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    const userId = headers?.['x-user-id'] || headers?.['x-reviewer-id'] || headers?.userId || 'SYSTEM';
+    const role = headers?.['x-user-role'] || headers?.['x-reviewer-role'] || headers?.role || 'SYSTEM_ADMIN';
+    const hospitalId = headers?.['x-hospital-id'] || headers?.hospitalId || 'hospital-1';
 
     if (role === 'PATIENT' || role === 'CAREGIVER') {
       throw new ForbiddenException('Patients and caregivers cannot access governance early warning intelligence');
@@ -36,9 +55,10 @@ export class GovernanceEarlyWarningController {
   async getOverview(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.earlyWarningService.getOverview(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -47,9 +67,10 @@ export class GovernanceEarlyWarningController {
   async getGateMatrix(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.earlyWarningService.getGateMatrix(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -59,9 +80,10 @@ export class GovernanceEarlyWarningController {
     @Query('hospitalId') queryHospId: string,
     @Query('status') statusFilter: WarningStatus,
     @Query('severity') severityFilter: WarningSeverity,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.earlyWarningService.getWarningsFeed(
       targetHosp,
@@ -77,9 +99,10 @@ export class GovernanceEarlyWarningController {
   async getTrajectory(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const overview = await this.earlyWarningService.getOverview(targetHosp, window || '30D', userId, role, hospitalId);
     return {
@@ -95,9 +118,10 @@ export class GovernanceEarlyWarningController {
   @Get('evidence')
   async getEvidenceWarnings(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const feed = await this.earlyWarningService.getWarningsFeed(targetHosp, undefined, undefined, userId, role, hospitalId);
     const evidenceWarnings = feed.warnings.filter(
@@ -113,9 +137,10 @@ export class GovernanceEarlyWarningController {
   @Get('revalidation')
   async getRevalidationWarnings(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const feed = await this.earlyWarningService.getWarningsFeed(targetHosp, undefined, undefined, userId, role, hospitalId);
     const revalWarnings = feed.warnings.filter(
@@ -131,9 +156,10 @@ export class GovernanceEarlyWarningController {
   @Get('incidents')
   async getIncidentWarnings(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const feed = await this.earlyWarningService.getWarningsFeed(targetHosp, undefined, undefined, userId, role, hospitalId);
     const incidentWarnings = feed.warnings.filter(
@@ -149,9 +175,10 @@ export class GovernanceEarlyWarningController {
   @Get('freezes')
   async getFreezeWarnings(
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     const feed = await this.earlyWarningService.getWarningsFeed(targetHosp, undefined, undefined, userId, role, hospitalId);
     const freezeWarnings = feed.warnings.filter(
@@ -168,9 +195,10 @@ export class GovernanceEarlyWarningController {
   async getAiSummary(
     @Query('hospitalId') queryHospId: string,
     @Query('window') window: TimeWindow,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.earlyWarningService.getAiSummary(targetHosp, window || '30D', userId, role, hospitalId);
   }
@@ -179,9 +207,10 @@ export class GovernanceEarlyWarningController {
   async acknowledgeWarning(
     @Param('id') id: string,
     @Query('hospitalId') queryHospId: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = queryHospId || hospitalId;
     return this.earlyWarningService.acknowledgeWarning(id, targetHosp, userId, role, hospitalId);
   }

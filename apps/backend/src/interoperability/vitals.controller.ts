@@ -43,7 +43,7 @@ export class LogAdherenceRequestDto {
 }
 
 @ApiTags('Clinical Remote Patient Monitoring (RPM) & Vital Telemetry (M26)')
-@Controller('vitals')
+@Controller('v1/vitals')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class VitalsController {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ClipboardCheck,
   AlertTriangle,
@@ -85,25 +86,19 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-      };
-
-      const [resOverview, resMatrix, resCapas, resPatterns, resAi] = await Promise.all([
-        fetch(`/api/v1/governance-capa/overview?hospitalId=${hospitalId}`, { headers }),
-        fetch(`/api/v1/governance-capa/gates?hospitalId=${hospitalId}`, { headers }),
-        fetch(`/api/v1/governance-capa?hospitalId=${hospitalId}`, { headers }),
-        fetch(`/api/v1/governance-capa/recurring-patterns?hospitalId=${hospitalId}`, { headers }),
-        fetch(`/api/v1/governance-capa/ai-summary?hospitalId=${hospitalId}`, { headers }),
+      const [ov, mat, cap, pat, ai] = await Promise.all([
+        apiRequest(`/v1/governance-capa/overview?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa/gates?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa/recurring-patterns?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa/ai-summary?hospitalId=${hospitalId}`).catch(() => null),
       ]);
 
-      if (resOverview.ok) setOverview(await resOverview.json());
-      if (resMatrix.ok) setMatrix((await resMatrix.json()).matrix || {});
-      if (resCapas.ok) setCapas((await resCapas.json()).capas || []);
-      if (resPatterns.ok) setPatterns((await resPatterns.json()).patterns || []);
-      if (resAi.ok) setAiSummary((await resAi.json()).aiSummary || '');
+      if (ov) setOverview(ov);
+      if (mat) setMatrix(mat.matrix || {});
+      if (cap) setCapas(cap.capas || []);
+      if (pat) setPatterns(pat.patterns || []);
+      if (ai) setAiSummary(ai.aiSummary || '');
     } catch (err) {
       console.error('Failed to fetch CAPA dashboard data', err);
     } finally {
@@ -118,16 +113,8 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
   const handleProposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-        'Content-Type': 'application/json',
-      };
-
-      const res = await fetch('/api/v1/governance-capa', {
+      await apiRequest('/v1/governance-capa', {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           hospitalId,
           governanceGate: proposeGate,
@@ -138,13 +125,10 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
           priority: proposePriority,
         }),
       });
-
-      if (res.ok) {
-        setShowProposeModal(false);
-        setProposeTitle('');
-        setProposeDesc('');
-        fetchDashboardData();
-      }
+      setShowProposeModal(false);
+      setProposeTitle('');
+      setProposeDesc('');
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to propose CAPA', err);
     }
@@ -154,28 +138,17 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
     e.preventDefault();
     if (!selectedCapa) return;
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-        'Content-Type': 'application/json',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${selectedCapa.id}/assign`, {
+      await apiRequest(`/v1/governance-capa/${selectedCapa.id}/assign`, {
         method: 'PATCH',
-        headers,
         body: JSON.stringify({
           ownerId: assignOwnerId,
           ownerRole: assignOwnerRole,
           hospitalId,
         }),
       });
-
-      if (res.ok) {
-        setActionModalType(null);
-        setSelectedCapa(null);
-        fetchDashboardData();
-      }
+      setActionModalType(null);
+      setSelectedCapa(null);
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to assign CAPA', err);
     }
@@ -183,18 +156,10 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
 
   const handleStartAction = async (id: string) => {
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${id}/start?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-capa/${id}/start?hospitalId=${hospitalId}`, {
         method: 'PATCH',
-        headers,
       });
-
-      if (res.ok) fetchDashboardData();
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to start CAPA', err);
     }
@@ -204,30 +169,19 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
     e.preventDefault();
     if (!selectedCapa) return;
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-ADMIN-01',
-        'x-user-role': 'HOSPITAL_ADMIN',
-        'Content-Type': 'application/json',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${selectedCapa.id}/evidence`, {
+      await apiRequest(`/v1/governance-capa/${selectedCapa.id}/evidence`, {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           evidenceDescription: evidenceDesc,
           evidenceReference: evidenceRef,
           hospitalId,
         }),
       });
-
-      if (res.ok) {
-        setActionModalType(null);
-        setSelectedCapa(null);
-        setEvidenceDesc('');
-        setEvidenceRef('');
-        fetchDashboardData();
-      }
+      setActionModalType(null);
+      setSelectedCapa(null);
+      setEvidenceDesc('');
+      setEvidenceRef('');
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to submit evidence', err);
     }
@@ -237,29 +191,18 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
     e.preventDefault();
     if (!selectedCapa) return;
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-REVIEWER-02', // Distinct reviewer for separation of duties
-        'x-user-role': 'HOSPITAL_ADMIN',
-        'Content-Type': 'application/json',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${selectedCapa.id}/verify`, {
+      await apiRequest(`/v1/governance-capa/${selectedCapa.id}/verify`, {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           decision: verifyDecision,
           verificationNotes: verifyNotes,
           hospitalId,
         }),
       });
-
-      if (res.ok) {
-        setActionModalType(null);
-        setSelectedCapa(null);
-        setVerifyNotes('');
-        fetchDashboardData();
-      }
+      setActionModalType(null);
+      setSelectedCapa(null);
+      setVerifyNotes('');
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to verify CAPA', err);
     }
@@ -269,29 +212,18 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
     e.preventDefault();
     if (!selectedCapa) return;
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-REVIEWER-02',
-        'x-user-role': 'HOSPITAL_ADMIN',
-        'Content-Type': 'application/json',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${selectedCapa.id}/effectiveness`, {
+      await apiRequest(`/v1/governance-capa/${selectedCapa.id}/effectiveness`, {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           outcome: effectivenessOutcome,
           rationale: effectivenessRationale,
           hospitalId,
         }),
       });
-
-      if (res.ok) {
-        setActionModalType(null);
-        setSelectedCapa(null);
-        setEffectivenessRationale('');
-        fetchDashboardData();
-      }
+      setActionModalType(null);
+      setSelectedCapa(null);
+      setEffectivenessRationale('');
+      fetchDashboardData();
     } catch (err) {
       console.error('Failed to submit effectiveness review', err);
     }
@@ -299,25 +231,12 @@ export const GovernanceCAPADashboard: React.FC<{ hospitalId: string }> = ({ hosp
 
   const handleCloseCapa = async (id: string) => {
     try {
-      const headers = {
-        'x-hospital-id': hospitalId,
-        'x-user-id': 'USER-REVIEWER-02',
-        'x-user-role': 'HOSPITAL_ADMIN',
-      };
-
-      const res = await fetch(`/api/v1/governance-capa/${id}/close?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-capa/${id}/close?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers,
       });
-
-      if (res.ok) {
-        fetchDashboardData();
-      } else {
-        const errData = await res.json();
-        alert(`Closure blocked: ${errData.message || 'Requirements incomplete'}`);
-      }
-    } catch (err) {
-      console.error('Failed to close CAPA', err);
+      fetchDashboardData();
+    } catch (err: any) {
+      alert(`Closure blocked: ${err.message || 'Requirements incomplete'}`);
     }
   };
 

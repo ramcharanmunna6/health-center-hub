@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   TrendingUp,
   AlertTriangle,
@@ -108,24 +109,21 @@ export const GovernanceContinuousImprovementDashboard: React.FC<{ hospitalId: st
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [ovRes, gateRes, metricRes, recRes, queueRes, aiRes] = await Promise.all([
-        fetch(`/api/v1/governance-capa-effectiveness/overview?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-capa-effectiveness/gates?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-capa-effectiveness/trends?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-capa-effectiveness/recurrence?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-capa-effectiveness/review-queue?hospitalId=${hospitalId}`),
-        fetch(`/api/v1/governance-capa-effectiveness/ai-summary?hospitalId=${hospitalId}`),
+      const [ov, g, m, r, q, ai] = await Promise.all([
+        apiRequest(`/v1/governance-capa-effectiveness/overview?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa-effectiveness/gates?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa-effectiveness/trends?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa-effectiveness/recurrence?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa-effectiveness/review-queue?hospitalId=${hospitalId}`).catch(() => null),
+        apiRequest(`/v1/governance-capa-effectiveness/ai-summary?hospitalId=${hospitalId}`).catch(() => null),
       ]);
 
-      if (ovRes.ok) setOverview(await ovRes.json());
-      if (gateRes.ok) setGates(await gateRes.json());
-      if (metricRes.ok) setMetrics(await metricRes.json());
-      if (recRes.ok) setRecurrences(await recRes.json());
-      if (queueRes.ok) setQueue(await queueRes.json());
-      if (aiRes.ok) {
-        const data = await aiRes.json();
-        setAiSummary(data.aiSummary);
-      }
+      if (ov) setOverview(ov);
+      if (g) setGates(g);
+      if (m) setMetrics(m);
+      if (r) setRecurrences(r);
+      if (q) setQueue(q);
+      if (ai) setAiSummary(ai.aiSummary);
     } catch (err) {
       console.error('Error fetching continuous improvement data:', err);
     } finally {
@@ -140,30 +138,18 @@ export const GovernanceContinuousImprovementDashboard: React.FC<{ hospitalId: st
   const handleHumanReviewSubmit = async () => {
     if (!reviewModalItem) return;
     try {
-      const res = await fetch(`/api/v1/governance-capa-effectiveness/${reviewModalItem.capaId}/human-review?hospitalId=${hospitalId}`, {
+      await apiRequest(`/v1/governance-capa-effectiveness/${reviewModalItem.capaId}/human-review?hospitalId=${hospitalId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'GOVERNANCE_REVIEWER_1',
-          'x-user-role': 'CLINICAL_SAFETY_OFFICER',
-          'x-hospital-id': hospitalId,
-        },
         body: JSON.stringify({
           decision: humanDecision,
           notes: humanNotes,
         }),
       });
-
-      if (res.ok) {
-        setReviewModalItem(null);
-        setHumanNotes('');
-        fetchAllData();
-      } else {
-        const errorData = await res.json();
-        alert(`Review Submission Failed: ${errorData.message || 'Unknown error'}`);
-      }
-    } catch (err) {
-      alert(`Error submitting human review: ${err}`);
+      setReviewModalItem(null);
+      setHumanNotes('');
+      fetchAllData();
+    } catch (err: any) {
+      alert(`Review Submission Failed: ${err.message || 'Unknown error'}`);
     }
   };
 

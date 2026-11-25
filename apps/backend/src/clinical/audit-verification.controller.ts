@@ -4,15 +4,45 @@ import {
   Post,
   Param,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { AuditVerificationService } from './audit-verification.service';
 
-@Controller('api/v1/audit-verification')
+@ApiTags('Clinical Audit Verification')
+@Controller('v1/audit-verification')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class AuditVerificationController {
   constructor(private readonly auditVerificationService: AuditVerificationService) {}
+
+  private resolveAuth(req: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
+      };
+    }
+    if (typeof req === 'string') {
+      return {
+        userId: req,
+        role: fallbackUserId,
+        hospitalId: fallbackRole,
+      };
+    }
+    return {
+      userId: fallbackUserId,
+      role: fallbackRole,
+      hospitalId: fallbackHospitalId,
+    };
+  }
 
   /**
    * Retrieve authorized audit evidence package with metadata
@@ -20,14 +50,16 @@ export class AuditVerificationController {
   @Get('packages/:packageId')
   async getAuditPackage(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.getAuditPackage(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.getAuditPackage(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -36,14 +68,16 @@ export class AuditVerificationController {
   @Post('packages/:packageId/verify')
   async verifyAuditPackage(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.verifyAuditPackage(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.verifyAuditPackage(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -52,14 +86,16 @@ export class AuditVerificationController {
   @Post('packages/:packageId/compliance-check')
   async runComplianceCheck(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.runComplianceCheck(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.runComplianceCheck(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -68,14 +104,16 @@ export class AuditVerificationController {
   @Get('packages/:packageId/readiness')
   async getReadinessAssessment(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.getReadinessAssessment(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.getReadinessAssessment(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -84,14 +122,16 @@ export class AuditVerificationController {
   @Post('packages/:packageId/report')
   async generateComplianceReport(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.generateComplianceReport(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.generateComplianceReport(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -100,14 +140,16 @@ export class AuditVerificationController {
   @Post('packages/:packageId/ai-summary')
   async generateAiVerificationSummary(
     @Param('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role) {
       throw new BadRequestException('Missing required authentication headers (x-user-id, x-user-role).');
     }
-    return this.auditVerificationService.generateAiVerificationSummary(packageId, userId, role, hospitalId);
+    return this.auditVerificationService.generateAiVerificationSummary(packageId, auth.userId, auth.role, auth.hospitalId);
   }
 
   /**
@@ -118,11 +160,13 @@ export class AuditVerificationController {
   async processVoiceCommand(
     @Body('intent') intent: string,
     @Body('packageId') packageId: string,
-    @Headers('x-user-id') userId: string,
-    @Headers('x-user-role') role: string,
-    @Headers('x-hospital-id') hospitalId?: string,
+    @Request() req?: any,
+    userId?: string,
+    role?: string,
+    hospitalId?: string,
   ) {
-    if (!userId || !role || !intent) {
+    const auth = this.resolveAuth(req, userId, role, hospitalId);
+    if (!auth.userId || !auth.role || !intent) {
       throw new BadRequestException('Missing required voice command parameters (userId, role, intent).');
     }
 
@@ -138,8 +182,8 @@ export class AuditVerificationController {
     }
 
     if (packageId) {
-      const verification = await this.auditVerificationService.verifyAuditPackage(packageId, userId, role, hospitalId);
-      const readiness = await this.auditVerificationService.getReadinessAssessment(packageId, userId, role, hospitalId);
+      const verification = await this.auditVerificationService.verifyAuditPackage(packageId, auth.userId, auth.role, auth.hospitalId);
+      const readiness = await this.auditVerificationService.getReadinessAssessment(packageId, auth.userId, auth.role, auth.hospitalId);
 
       return {
         intent,

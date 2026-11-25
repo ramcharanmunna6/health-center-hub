@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../lib/api';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -127,15 +128,12 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
   const fetchStatus = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/interoperability/pilot/decision?hospitalId=${hospitalId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.record) {
-          setRecord(data.record);
-        }
+      const data = await apiRequest(`/v1/interoperability/pilot/decision?hospitalId=${hospitalId}`);
+      if (data.record) {
+        setRecord(data.record);
       }
-    } catch {
-      // Use fallback baseline record if endpoint unattached in preview
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Failed to load pilot decision status.' });
     } finally {
       setLoading(false);
     }
@@ -154,37 +152,19 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
     }
 
     try {
-      const res = await fetch('/api/v1/interoperability/pilot/decision/approve', {
+      const updated = await apiRequest('/v1/interoperability/pilot/decision/approve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
           decision: selectedDecision,
           decisionReason,
         }),
       });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setRecord(updated);
-        setStatusMessage({ type: 'success', text: `Formal human decision [${selectedDecision}] successfully recorded!` });
-        setDecisionReason('');
-      } else {
-        const err = await res.json();
-        setStatusMessage({ type: 'error', text: err.message || 'Decision submission failed.' });
-      }
-    } catch {
-      // Fallback local update for UI demonstration
-      setRecord((prev) => ({
-        ...prev,
-        finalDecision: selectedDecision,
-        decisionReason,
-        decisionActor: 'admin-user',
-        approvalTimestamp: new Date().toISOString(),
-        isPaused: selectedDecision === 'PAUSE_APPROVED' || selectedDecision === 'ROLLBACK_APPROVED' || selectedDecision === 'CLOSURE_APPROVED',
-        isClosed: selectedDecision === 'CLOSURE_APPROVED',
-      }));
-      setStatusMessage({ type: 'success', text: `Formal human decision [${selectedDecision}] recorded in decision state.` });
+      setRecord(updated);
+      setStatusMessage({ type: 'success', text: `Formal human decision [${selectedDecision}] successfully recorded!` });
+      setDecisionReason('');
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Decision submission failed.' });
     }
   };
 
@@ -193,9 +173,8 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
     setStatusMessage(null);
 
     try {
-      const res = await fetch('/api/v1/interoperability/pilot/expansion/level', {
+      const data = await apiRequest('/v1/interoperability/pilot/expansion/level', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
           targetLevel,
@@ -208,17 +187,10 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
           firstPatientGateVerified: gatesChecked.gate,
         }),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setRecord(data.record);
-        setStatusMessage({ type: 'success', text: data.message });
-      } else {
-        const err = await res.json();
-        setStatusMessage({ type: 'error', text: err.message || 'Level promotion blocked by safety gates.' });
-      }
-    } catch {
-      setStatusMessage({ type: 'error', text: 'Expansion request requires live server backend validation.' });
+      setRecord(data.record);
+      setStatusMessage({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.message || 'Level promotion blocked by safety gates.' });
     }
   };
 
@@ -240,10 +212,10 @@ export const PilotDecisionDashboard: React.FC<{ hospitalId: string }> = ({ hospi
       <QualityMetricsDashboard />
 
       {/* M30 Clinical Risk Stratification & Deterioration Early Warning Panel */}
-      <ClinicalRiskStratificationPanel />
+      <ClinicalRiskStratificationPanel hospitalId={hospitalId} />
 
       {/* M31 Closed-Loop Clinical Safety & Shift Handover Panel */}
-      <SafetyIncidentRemediationDashboard />
+      <SafetyIncidentRemediationDashboard hospitalId={hospitalId} />
 
       {/* M32 Audit Verification & Compliance Inspection Workbench */}
       <AuditVerificationWorkbench hospitalId={hospitalId} />

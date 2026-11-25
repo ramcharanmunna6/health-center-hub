@@ -91,7 +91,7 @@ export const UniversalIntelligencePanel: React.FC<UniversalIntelligencePanelProp
     setTimeout(async () => {
       setIsListening(false);
       try {
-        const data = await apiRequest('/voice/command', {
+        const data = await apiRequest('/v1/voice/command', {
           method: 'POST',
           body: JSON.stringify({
             transcript: textToSubmit,

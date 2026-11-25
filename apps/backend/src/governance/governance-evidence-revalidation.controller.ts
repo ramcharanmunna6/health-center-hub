@@ -4,74 +4,92 @@ import {
   Post,
   Param,
   Body,
-  Headers,
+  UseGuards,
+  Request,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import {
   GovernanceEvidenceRevalidationService,
   M25GateKey,
 } from './governance-evidence-revalidation.service';
 
-@Controller('api/v1/governance-revalidation')
+@ApiTags('Governance Evidence Revalidation')
+@Controller('v1/governance-revalidation')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class GovernanceEvidenceRevalidationController {
   constructor(
     private readonly revalService: GovernanceEvidenceRevalidationService,
   ) {}
 
-  private extractHeaders(headers: Record<string, string>) {
-    const userId = headers['x-user-id'] || headers['x-reviewer-id'];
-    const role = headers['x-user-role'] || headers['x-reviewer-role'];
-    const hospitalId = headers['x-hospital-id'];
-
-    if (!userId || !role || !hospitalId) {
-      throw new BadRequestException(
-        'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
-      );
+  private extractHeaders(req?: any, fallbackHeaders?: any) {
+    if (req?.user) {
+      const u = req.user;
+      return {
+        userId: u.id,
+        role: u.role,
+        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || 'hospital-1',
+      };
     }
-
-    return { userId, role, hospitalId };
+    const headers = (fallbackHeaders && typeof fallbackHeaders === 'object') ? fallbackHeaders : req;
+    if (headers && typeof headers === 'object') {
+      const userId = headers['x-user-id'] || headers['x-reviewer-id'] || headers.userId || headers.id;
+      const role = headers['x-user-role'] || headers['x-reviewer-role'] || headers.role;
+      const hospitalId = headers['x-hospital-id'] || headers.hospitalId || 'hospital-1';
+      if (userId && role) {
+        return { userId, role, hospitalId };
+      }
+    }
+    throw new BadRequestException(
+      'Missing required headers: x-user-id (or x-reviewer-id), x-user-role (or x-reviewer-role), x-hospital-id',
+    );
   }
 
   @Get('changes')
-  async getChanges(@Headers() headers: Record<string, string>) {
-    const { hospitalId } = this.extractHeaders(headers);
+  async getChanges(@Request() req?: any, headers?: any) {
+    const { hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.getChangeEvents(hospitalId);
   }
 
   @Get('freezes')
-  async getFreezes(@Headers() headers: Record<string, string>) {
-    const { hospitalId } = this.extractHeaders(headers);
+  async getFreezes(@Request() req?: any, headers?: any) {
+    const { hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.getActiveFreezes(hospitalId);
   }
 
   @Get('readiness-impact')
-  async getReadinessImpact(@Headers() headers: Record<string, string>) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+  async getReadinessImpact(@Request() req?: any, headers?: any) {
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.getReadinessImpact(hospitalId, userId, role, hospitalId);
   }
 
   @Get('gates/:gate')
   async getGateChanges(
     @Param('gate') gateKey: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { hospitalId } = this.extractHeaders(headers);
+    const { hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.getChangeEvents(hospitalId, gateKey);
   }
 
   @Get('gates/:gate/history')
   async getGateHistory(
     @Param('gate') gateKey: string,
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { hospitalId } = this.extractHeaders(headers);
+    const { hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.getChangeEvents(hospitalId, gateKey);
   }
 
   @Post('detect')
-  async triggerDetection(@Headers() headers: Record<string, string>) {
-    const { hospitalId } = this.extractHeaders(headers);
+  async triggerDetection(@Request() req?: any, headers?: any) {
+    const { hospitalId } = this.extractHeaders(req, headers);
     return this.revalService.detectEvidenceChanges(hospitalId);
   }
 
@@ -79,9 +97,10 @@ export class GovernanceEvidenceRevalidationController {
   async revalidateGate(
     @Param('gate') gateKey: string,
     @Body() body: { rationale: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     if (!body?.rationale) {
       throw new BadRequestException('Missing rationale in request body');
     }
@@ -99,9 +118,10 @@ export class GovernanceEvidenceRevalidationController {
   async releaseFreeze(
     @Param('freezeId') freezeId: string,
     @Body() body: { rationale: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     if (!body?.rationale) {
       throw new BadRequestException('Missing rationale in request body');
     }
@@ -118,9 +138,10 @@ export class GovernanceEvidenceRevalidationController {
   @Post('ai-summary')
   async getAiSummary(
     @Body() body: { hospitalId?: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const targetHosp = body?.hospitalId || hospitalId;
 
     const impact = await this.revalService.getReadinessImpact(targetHosp, userId, role, hospitalId);
@@ -140,9 +161,10 @@ export class GovernanceEvidenceRevalidationController {
   @Post('voice')
   async handleVoiceCommand(
     @Body() body: { intent: string },
-    @Headers() headers: Record<string, string>,
+    @Request() req?: any,
+    headers?: any,
   ) {
-    const { userId, role, hospitalId } = this.extractHeaders(headers);
+    const { userId, role, hospitalId } = this.extractHeaders(req, headers);
     const intent = body?.intent;
 
     const allowedIntents = [

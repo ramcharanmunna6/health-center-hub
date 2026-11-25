@@ -1,108 +1,60 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldAlert, ShieldCheck, CheckCircle2, XCircle, Clock, AlertTriangle, FileText, Lock } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ShieldAlert, ShieldCheck, CheckCircle2, XCircle, Clock, AlertTriangle, FileText, Lock, RefreshCw } from 'lucide-react';
+import { apiRequest } from '../lib/api';
 
 export interface GateRecord {
+  id?: string;
   gateKey: string;
   name: string;
   category: string;
   status: 'NOT_VERIFIED' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
-  requiredStatus: string;
-  isBlocking: boolean;
-  evidenceReference?: string;
-  notes?: string;
-  blockingReason?: string;
+  evidenceRef?: string;
+  safeNotes?: string;
+  expiresAt?: string;
 }
 
 export interface GateEvaluationResponse {
-  result: 'READY' | 'NOT_READY';
-  overallStatus: 'PILOT ACTIVATION READY' | 'PILOT ACTIVATION BLOCKED';
-  approvalGates: GateRecord[];
-  blockingReasons: string[];
+  level: string;
+  activationStatus: string;
+  eligibleForLevel1: boolean;
+  hospitalId: string;
+  evaluatedAt: string;
+  gates: GateRecord[];
+  approvedCount: number;
+  totalRequiredGates: number;
+  blockers: string[];
   safetyGuarantees: Record<string, string>;
 }
 
 export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
   const [evaluation, setEvaluation] = useState<GateEvaluationResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadGateEvaluation();
-  }, [hospitalId]);
+  const loadGateEvaluation = useCallback(async () => {
+    if (!hospitalId) {
+      setEvaluation(null);
+      setError('Hospital ID is required to evaluate governance readiness.');
+      setLoading(false);
+      return;
+    }
 
-  const loadGateEvaluation = async () => {
     setLoading(true);
+    setError(null);
     try {
-      // Fetch or default to baseline gate evaluation
-      const defaultGates: GateRecord[] = [
-        {
-          gateKey: 'EXECUTIVE_SPONSOR',
-          name: 'Executive & Hospital Sponsor Approval',
-          category: 'Executive Authorization',
-          status: 'NOT_VERIFIED',
-          requiredStatus: 'APPROVED',
-          isBlocking: true,
-          evidenceReference: 'Formal executive sign-off document pending execution.',
-          blockingReason: 'Executive sign-off pending.',
-        },
-        {
-          gateKey: 'LEGAL_DSA_DPA',
-          name: 'Legal Council Data Sharing & Processing Agreement',
-          category: 'Legal Approval',
-          status: 'NOT_VERIFIED',
-          requiredStatus: 'APPROVED',
-          isBlocking: true,
-          evidenceReference: 'docs/m15-compliance-readiness-matrix.md — DSA/DPA pending legal execution.',
-          blockingReason: 'DSA/DPA legal execution pending.',
-        },
-        {
-          gateKey: 'DPO_PRIVACY',
-          name: 'Data Protection Officer Privacy & Consent Review',
-          category: 'Privacy Approval',
-          status: 'NOT_VERIFIED',
-          requiredStatus: 'APPROVED',
-          isBlocking: true,
-          evidenceReference: 'docs/m15-consent-authorization-governance.md — DPO sign-off pending.',
-          blockingReason: 'DPO privacy review pending.',
-        },
-        {
-          gateKey: 'CLINICAL_GOVERNANCE',
-          name: 'Clinical Lead & Identity Linking SOP Sign-Off',
-          category: 'Clinical Governance',
-          status: 'NOT_VERIFIED',
-          requiredStatus: 'APPROVED',
-          isBlocking: true,
-          evidenceReference: 'docs/m15-patient-identity-governance.md — Anti-merge SOP pending sign-off.',
-          blockingReason: 'Clinical identity SOP sign-off pending.',
-        },
-        {
-          gateKey: 'DBA_BACKUP_RECOVERY',
-          name: 'DBA PostgreSQL Backup & Staging Restore Verification',
-          category: 'Database Verification',
-          status: 'NOT_VERIFIED',
-          requiredStatus: 'APPROVED',
-          isBlocking: true,
-          evidenceReference: 'docs/m15-backup-recovery-governance.md — Staging restore test pending DBA record.',
-          blockingReason: 'DBA restore test evidence pending.',
-        },
-      ];
-
-      setEvaluation({
-        result: 'NOT_READY',
-        overallStatus: 'PILOT ACTIVATION BLOCKED',
-        approvalGates: defaultGates,
-        blockingReasons: defaultGates.map((g) => g.blockingReason!),
-        safetyGuarantees: {
-          realPatientData: 'NONE (Synthetic rehearsal data only)',
-          realExternalConnectivity: 'DISABLED_BY_DEFAULT',
-          identityMergeProtection: 'ENFORCED (Manual SOP required)',
-        },
-      });
-    } catch {
-      // Fallback
+      const data = await apiRequest(`/v1/governance/readiness?hospitalId=${encodeURIComponent(hospitalId)}`);
+      setEvaluation(data);
+    } catch (err: any) {
+      setEvaluation(null);
+      setError(err?.message || 'Failed to load governance readiness status.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [hospitalId]);
+
+  useEffect(() => {
+    loadGateEvaluation();
+  }, [loadGateEvaluation]);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -152,7 +104,37 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
     );
   }
 
-  const isBlocked = evaluation?.overallStatus === 'PILOT ACTIVATION BLOCKED';
+  if (error) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-rose-200 p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-rose-700 font-semibold text-sm">
+            <AlertTriangle className="w-4 h-4" />
+            <span>Unable to load governance readiness</span>
+          </div>
+          <button
+            onClick={loadGateEvaluation}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+        <p className="text-xs text-rose-600">{error}</p>
+      </div>
+    );
+  }
+
+  if (!evaluation) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-center text-xs text-slate-500">
+        No governance readiness evaluation available for this hospital.
+      </div>
+    );
+  }
+
+  const isBlocked = !evaluation.eligibleForLevel1;
+  const gates = evaluation.gates || [];
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6">
@@ -166,21 +148,23 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
           <h2 className="text-xl font-extrabold text-slate-900 mt-1">First-Patient Execution & Governance Gate</h2>
           <div className="flex items-center space-x-2 mt-1 text-xs text-slate-600">
             <span className="font-semibold">Lifecycle State:</span>
-            <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded font-mono font-bold">AWAITING_APPROVALS</span>
+            <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded font-mono font-bold">
+              {evaluation.activationStatus}
+            </span>
           </div>
         </div>
 
         {/* Big Status Badge */}
         <div>
           {isBlocked ? (
-            <div className="flex items-center space-x-2 bg-rose-600 text-white px-4 py-2 rounded-lg font-black text-sm tracking-wide shadow-sm animate-pulse">
+            <div className="flex items-center space-x-2 bg-rose-600 text-white px-4 py-2 rounded-lg font-black text-sm tracking-wide shadow-sm">
               <Lock className="w-4 h-4" />
               <span>PILOT ACTIVATION BLOCKED</span>
             </div>
           ) : (
             <div className="flex items-center space-x-2 bg-emerald-600 text-white px-4 py-2 rounded-lg font-black text-sm tracking-wide shadow-sm">
               <ShieldCheck className="w-4 h-4" />
-              <span>PILOT ACTIVATION READY</span>
+              <span>LEVEL 1 ELIGIBLE</span>
             </div>
           )}
         </div>
@@ -194,7 +178,8 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
             <div className="text-xs text-amber-900 space-y-1">
               <p className="font-bold">Live Controlled Pilot Activation & First-Patient Execution Blocked</p>
               <p>
-                All 5 required stakeholder approvals (Executive, Legal, DPO, Clinical, DBA Recovery) and 11 technical readiness gates must be 100% verified prior to controlled pilot activation.
+                {evaluation.approvedCount} of {evaluation.totalRequiredGates} required stakeholder approvals verified.
+                All required gates must be APPROVED prior to controlled pilot activation.
               </p>
             </div>
           </div>
@@ -214,24 +199,32 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 bg-white">
-            {evaluation?.approvalGates.map((gate) => (
-              <tr key={gate.gateKey} className="hover:bg-slate-50/80 transition-colors">
-                <td className="px-4 py-3 font-semibold text-slate-900 flex items-center space-x-2">
-                  <FileText className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{gate.name}</span>
-                </td>
-                <td className="px-4 py-3 text-slate-600">{gate.category}</td>
-                <td className="px-4 py-3 text-center">{getStatusBadge(gate.status)}</td>
-                <td className="px-4 py-3 text-center font-mono text-emerald-700 font-bold">APPROVED</td>
-                <td className="px-4 py-3 text-slate-600 max-w-xs truncate">
-                  {gate.status !== 'APPROVED' ? (
-                    <span className="text-rose-600 font-medium">{gate.blockingReason || gate.evidenceReference}</span>
-                  ) : (
-                    <span className="text-emerald-600">{gate.evidenceReference}</span>
-                  )}
+            {gates.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                  No governance gates returned for hospital {evaluation.hospitalId}.
                 </td>
               </tr>
-            ))}
+            ) : (
+              gates.map((gate) => (
+                <tr key={gate.gateKey} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="px-4 py-3 font-semibold text-slate-900 flex items-center space-x-2">
+                    <FileText className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{gate.name}</span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{gate.category}</td>
+                  <td className="px-4 py-3 text-center">{getStatusBadge(gate.status)}</td>
+                  <td className="px-4 py-3 text-center font-mono text-emerald-700 font-bold">APPROVED</td>
+                  <td className="px-4 py-3 text-slate-600 max-w-xs truncate">
+                    {gate.status !== 'APPROVED' ? (
+                      <span className="text-rose-600 font-medium">{gate.safeNotes || gate.evidenceRef || 'Pending verification'}</span>
+                    ) : (
+                      <span className="text-emerald-600">{gate.evidenceRef || 'Verified'}</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -240,19 +233,19 @@ export const PilotGovernanceDashboard: React.FC<{ hospitalId: string }> = ({ hos
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
           <p className="text-slate-500 font-medium">Real External Connectivity</p>
-          <p className="font-bold text-slate-800 mt-0.5">DISABLED_BY_DEFAULT</p>
+          <p className="font-bold text-slate-800 mt-0.5">{evaluation.safetyGuarantees?.externalConnectivity || 'UNKNOWN'}</p>
         </div>
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
           <p className="text-slate-500 font-medium">Real Patient Data (PHI)</p>
-          <p className="font-bold text-slate-800 mt-0.5">NONE (Synthetic Only)</p>
+          <p className="font-bold text-slate-800 mt-0.5">{evaluation.safetyGuarantees?.realPatientData || 'UNKNOWN'}</p>
         </div>
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
           <p className="text-slate-500 font-medium">Identity Anti-Merge Rule</p>
-          <p className="font-bold text-emerald-700 mt-0.5">ENFORCED (No Auto-Merge)</p>
+          <p className="font-bold text-emerald-700 mt-0.5">{evaluation.safetyGuarantees?.identityProtection || 'UNKNOWN'}</p>
         </div>
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
-          <p className="text-slate-500 font-medium">First-Patient Operational Workflow</p>
-          <p className="font-bold text-amber-700 mt-0.5">GATE-PROTECTED (16-Point)</p>
+          <p className="text-slate-500 font-medium">Human Approval Boundary</p>
+          <p className="font-bold text-amber-700 mt-0.5">{evaluation.safetyGuarantees?.humanApprovalBoundary || 'UNKNOWN'}</p>
         </div>
       </div>
     </div>
