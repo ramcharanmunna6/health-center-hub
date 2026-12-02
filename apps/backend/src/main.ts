@@ -75,7 +75,7 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT || 4000;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   logger.log(`==================================================`);
   if (validation.environment === 'PRODUCTION' || validation.environment === 'PILOT') {
     logger.log(`Health Center Hub Backend API listening on port ${port} (prefix: /api, tier: ${validation.environment})`);
