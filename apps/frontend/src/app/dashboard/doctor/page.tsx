@@ -107,7 +107,7 @@ export default function DoctorDashboard() {
         apiRequest('/v1/appointments'),
         apiRequest('/v1/medical-records'),
         apiRequest('/v1/prescriptions'),
-        apiRequest('/v1/consent/requests'),
+        apiRequest('/v1/access-requests'),
         apiRequest('/v1/hospitals'),
         apiRequest('/v1/referrals/incoming'),
         apiRequest('/v1/referrals/outgoing'),
@@ -222,7 +222,7 @@ export default function DoctorDashboard() {
     setSuccess('');
 
     try {
-      await apiRequest('/v1/consent/requests', {
+      await apiRequest('/v1/access-requests', {
         method: 'POST',
         body: JSON.stringify({
           patientId: requestPatientId,
@@ -243,6 +243,10 @@ export default function DoctorDashboard() {
 
   const handleTriggerEmergencyOverride = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emergencyPatientId) {
+      setError('Please select a patient for emergency access override');
+      return;
+    }
     if (!emergencyReason.trim()) {
       setError('Clinical reason is mandatory for emergency access overrides');
       return;
