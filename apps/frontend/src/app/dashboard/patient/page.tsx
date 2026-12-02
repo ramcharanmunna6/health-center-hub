@@ -145,7 +145,7 @@ export default function PatientDashboard() {
         apiRequest('/v1/doctors'),
         apiRequest('/v1/access-requests'),
         apiRequest('/v1/consents'),
-        apiRequest('/v1/emergency-access/my-profile'),
+        apiRequest('/v1/patients/me/emergency-profile'),
         apiRequest('/v1/patients/me/access-history'),
         apiRequest('/v1/referrals/patient'),
         apiRequest('/v1/caregivers'),
@@ -523,8 +523,8 @@ export default function PatientDashboard() {
     setSuccess('');
 
     try {
-      await apiRequest('/v1/emergency-access/my-profile', {
-        method: 'PUT',
+      await apiRequest('/v1/patients/me/emergency-profile', {
+        method: 'PATCH',
         body: JSON.stringify({
           criticalAllergies: editAllergies,
           importantConditions: editConditions,
