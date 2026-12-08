@@ -6,7 +6,7 @@ import { ShieldCheck, Lock, HeartHandshake, UserCheck, Stethoscope, Building2, C
 
 export default function Home() {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen flex flex-col">
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-b from-emerald-50/60 via-white to-slate-50 py-20 lg:py-28 border-b border-slate-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -127,43 +127,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Demo Credentials Quick-Access Section */}
-      <section className="bg-slate-100/70 border-t border-slate-200 py-12">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-md bg-amber-100 text-amber-800 text-xs font-semibold mb-4">
-            <span>Synthetic Demo Environment</span>
-          </div>
-          <h3 className="text-lg font-bold text-slate-900">Try Milestone 1 Demo Credentials</h3>
-          <p className="text-xs text-slate-500 mt-1 mb-6">Use any of the pre-configured synthetic accounts below (Password: <code className="bg-white px-1.5 py-0.5 rounded font-mono text-slate-700">DemoPassword123!</code>)</p>
-
-          <div className="grid sm:grid-cols-3 gap-4 text-left">
-            <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs space-y-1">
-              <div className="font-bold text-slate-800 flex items-center justify-between">
-                <span>Demo Patient</span>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">PATIENT</span>
-              </div>
-              <p className="text-slate-500 font-mono">patient@healthcenterhub.demo</p>
-            </div>
-            <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs space-y-1">
-              <div className="font-bold text-slate-800 flex items-center justify-between">
-                <span>Demo Doctor</span>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">DOCTOR</span>
-              </div>
-              <p className="text-slate-500 font-mono">dr.smith@healthcenterhub.demo</p>
-            </div>
-            <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs space-y-1">
-              <div className="font-bold text-slate-800 flex items-center justify-between">
-                <span>Hospital Admin</span>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">ADMIN</span>
-              </div>
-              <p className="text-slate-500 font-mono">admin@healthcenterhub.demo</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* Footer */}
-      <footer className="border-t border-slate-200 py-8 bg-white text-center text-xs text-slate-500">
+      <footer className="mt-auto border-t border-slate-200 py-8 bg-white text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4">
           <p>© 2026 Health Center Hub. Built with security, consent, and patient ownership at the core.</p>
         </div>
