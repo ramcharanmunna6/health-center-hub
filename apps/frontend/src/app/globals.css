@@ -3,19 +3,125 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 31, 41, 55;
-  --background-start-rgb: 255, 255, 255;
-  --background-end-rgb: 248, 250, 252;
+  --foreground-rgb: 15, 23, 42;
+  --background-rgb: 255, 255, 255;
+  --surface-muted-rgb: 248, 250, 252;
+  --accent-bg-rgb: 236, 253, 245;
+  --accent-text-rgb: 4, 120, 87;
+  color-scheme: light;
 }
 
+/* Global light-surface form input visibility rules (placed outside @layer base for reliable specificity) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([class*="bg-slate-8"]):not([class*="bg-slate-9"]),
+select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]),
+textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]) {
+  color: #000000;
+  caret-color: #000000;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus,
+select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus,
+textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus {
+  color: #000000;
+}
+
+input:not([class*="bg-slate-8"]):not([class*="bg-slate-9"])::placeholder,
+textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"])::placeholder {
+  color: #6B7280;
+  opacity: 1;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+input[type="date"]::-webkit-datetime-edit-text,
+input[type="date"]::-webkit-datetime-edit-month-field,
+input[type="date"]::-webkit-datetime-edit-day-field,
+input[type="date"]::-webkit-datetime-edit-year-field {
+  color: #000000;
+}
+
+select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]) option {
+  color: #000000;
+  background-color: #ffffff;
+}
+
+label:not([class*="text-slate-1"]):not([class*="text-slate-2"]):not([class*="text-slate-3"]):not([class*="text-slate-4"]):not([class*="text-white"]) {
+  color: #0f172a;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+textarea:-webkit-autofill:active,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus,
+select:-webkit-autofill:active {
+  -webkit-text-fill-color: #000000 !important;
+  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  caret-color: #000000 !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+input:autofill,
+textarea:autofill,
+select:autofill {
+  color: #000000 !important;
+  background-color: #ffffff !important;
+}
+
+html,
 body {
   color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
+  background-color: rgb(var(--background-rgb));
   min-height: 100vh;
+  overflow-x: hidden;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.high-contrast-mode {
+  filter: contrast(1.15);
+}
+
+@layer components {
+  .hc-card {
+    @apply bg-white border border-slate-200 rounded-xl shadow-sm;
+  }
+
+  .hc-card-muted {
+    @apply bg-slate-50 border border-slate-200 rounded-xl;
+  }
+
+  .hc-card-accent {
+    @apply bg-emerald-50/70 border border-emerald-200 rounded-xl;
+  }
+
+  .hc-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-1;
+  }
+
+  .hc-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium border border-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-1;
+  }
+
+  .hc-btn-soft {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 transition-colors disabled:opacity-50;
+  }
+
+  .hc-input {
+    @apply w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#000000] placeholder:text-[#6B7280] focus:text-[#000000] focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 transition-colors;
+  }
+
+  .hc-label {
+    @apply block text-xs font-semibold text-slate-900 mb-1.5;
+  }
+
+  .hc-table-wrap {
+    @apply overflow-x-auto bg-white border border-slate-200 rounded-xl;
+  }
 }
