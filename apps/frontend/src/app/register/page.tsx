@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Shield, User, Stethoscope, Building2, AlertCircle, ArrowRight } from 'lucide-react';
+import { Shield, User, Stethoscope, Building2, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 
@@ -11,6 +11,7 @@ export default function RegisterPage() {
   const [role, setRole] = useState<'PATIENT' | 'DOCTOR' | 'HOSPITAL_STAFF'>('PATIENT');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
@@ -22,7 +23,7 @@ export default function RegisterPage() {
   const [hospitalId, setHospitalId] = useState('');
   const [specialization, setSpecialization] = useState('General Practice');
   const [licenseNumber, setLicenseNumber] = useState('');
-  const [department, setDepartment] = useState('General Medicine');
+  const [department] = useState('General Medicine');
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,7 +32,6 @@ export default function RegisterPage() {
   const router = useRouter();
 
   useEffect(() => {
-    // Load active hospitals for doctor/staff selection
     apiRequest('/v1/hospitals')
       .then((data) => {
         setHospitals(data || []);
@@ -45,15 +45,20 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
 
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+
+    setLoading(true);
     try {
       const payload: any = {
-        email,
+        email: email.trim(),
         password,
         role,
-        fullName,
-        phone,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
       };
 
       if (role === 'PATIENT') {
@@ -71,7 +76,7 @@ export default function RegisterPage() {
         payload.roleTitle = 'Hospital Staff';
       }
 
-      const user = await register(payload);
+      await register(payload);
       if (role === 'PATIENT') router.push('/dashboard/patient');
       else if (role === 'DOCTOR') router.push('/dashboard/doctor');
       else router.push('/dashboard/hospital');
@@ -83,138 +88,171 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 py-12">
-      <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
+    <div className="min-h-[calc(100vh-7rem)] w-full max-w-full overflow-x-hidden bg-slate-50 flex items-center justify-center px-3 sm:px-4 py-8 sm:py-12 box-border">
+      <div className="w-full max-w-xl min-w-0 bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-8 space-y-6 box-border">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto mb-3">
-            <Shield className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto">
+            <Shield className="w-5 h-5" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Create Health Center Hub Account</h1>
-          <p className="text-xs text-slate-500">Select your account role and enter your details</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Create Health Center Hub Account</h1>
+          <p className="text-xs text-slate-500">Select your role and complete your profile details</p>
         </div>
 
         {/* Role Selector Tabs */}
-        <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 min-w-0">
           <button
             type="button"
             onClick={() => setRole('PATIENT')}
-            className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all ${
+            className={`min-w-0 px-1 sm:px-2 py-2 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
               role === 'PATIENT'
-                ? 'bg-white text-emerald-800 shadow-sm'
+                ? 'bg-white text-emerald-800 shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <User className="w-4 h-4" />
+            <User className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
             <span>Patient</span>
           </button>
 
           <button
             type="button"
             onClick={() => setRole('DOCTOR')}
-            className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all ${
+            className={`min-w-0 px-1 sm:px-2 py-2 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
               role === 'DOCTOR'
-                ? 'bg-white text-emerald-800 shadow-sm'
+                ? 'bg-white text-emerald-800 shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Stethoscope className="w-4 h-4" />
+            <Stethoscope className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
             <span>Doctor</span>
           </button>
 
           <button
             type="button"
             onClick={() => setRole('HOSPITAL_STAFF')}
-            className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all ${
+            className={`min-w-0 px-1 sm:px-2 py-2 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
               role === 'HOSPITAL_STAFF'
-                ? 'bg-white text-emerald-800 shadow-sm'
+                ? 'bg-white text-emerald-800 shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Building2 className="w-4 h-4" />
+            <Building2 className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
             <span>Hospital Staff</span>
           </button>
         </div>
 
         {error && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start space-x-3 text-xs text-rose-700">
-            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+          <div
+            role="alert"
+            className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 flex items-start space-x-2.5 text-xs text-rose-700"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <div className="min-w-0">
+              <label htmlFor="reg-fullname" className="hc-label">
+                Full Name
+              </label>
               <input
+                id="reg-fullname"
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Eleanor Vance"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                placeholder="Enter full name"
+                className="hc-input text-[#000000] placeholder:text-[#6B7280]"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+            <div className="min-w-0">
+              <label htmlFor="reg-email" className="hc-label">
+                Email Address
+              </label>
               <input
+                id="reg-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="patient@example.com"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                placeholder="name@example.com"
+                className="hc-input text-[#000000] placeholder:text-[#6B7280]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
+            <div className="min-w-0">
+              <label htmlFor="reg-password" className="hc-label">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="reg-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="hc-input pr-10 text-[#000000] placeholder:text-[#6B7280]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-2 p-1 text-slate-400 hover:text-slate-600 rounded"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+            <div className="min-w-0">
+              <label htmlFor="reg-phone" className="hc-label">
+                Phone Number
+              </label>
               <input
+                id="reg-phone"
                 type="tel"
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+1 555 123 4567"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="hc-input text-[#000000] placeholder:text-[#6B7280]"
               />
             </div>
           </div>
 
           {/* Role-Specific Fields */}
           {role === 'PATIENT' && (
-            <div className="grid grid-cols-3 gap-3 p-4 bg-emerald-50/50 rounded-xl border border-emerald-100">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Date of Birth</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-emerald-50/50 rounded-lg border border-emerald-200 min-w-0">
+              <div className="min-w-0">
+                <label htmlFor="reg-dob" className="hc-label">
+                  Date of Birth
+                </label>
                 <input
+                  id="reg-dob"
                   type="date"
                   value={dateOfBirth}
                   onChange={(e) => setDateOfBirth(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+              <div className="min-w-0">
+                <label htmlFor="reg-gender" className="hc-label">
+                  Gender
+                </label>
                 <select
+                  id="reg-gender"
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                 >
                   <option value="Female">Female</option>
                   <option value="Male">Male</option>
@@ -222,12 +260,15 @@ export default function RegisterPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Blood Group</label>
+              <div className="min-w-0">
+                <label htmlFor="reg-blood" className="hc-label">
+                  Blood Group
+                </label>
                 <select
+                  id="reg-blood"
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                 >
                   <option value="A+">A+</option>
                   <option value="A-">A-</option>
@@ -243,14 +284,17 @@ export default function RegisterPage() {
           )}
 
           {(role === 'DOCTOR' || role === 'HOSPITAL_STAFF') && (
-            <div className="space-y-3 p-4 bg-emerald-50/50 rounded-xl border border-emerald-100">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Affiliated Hospital</label>
+            <div className="space-y-3 p-4 bg-emerald-50/50 rounded-lg border border-emerald-200 min-w-0">
+              <div className="min-w-0">
+                <label htmlFor="reg-hospital" className="hc-label">
+                  Affiliated Hospital
+                </label>
                 <select
+                  id="reg-hospital"
                   required
                   value={hospitalId}
                   onChange={(e) => setHospitalId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                 >
                   {hospitals.map((h) => (
                     <option key={h.id} value={h.id}>
@@ -261,25 +305,31 @@ export default function RegisterPage() {
               </div>
 
               {role === 'DOCTOR' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Specialization</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
+                    <label htmlFor="reg-spec" className="hc-label">
+                      Specialization
+                    </label>
                     <input
+                      id="reg-spec"
                       type="text"
                       value={specialization}
                       onChange={(e) => setSpecialization(e.target.value)}
                       placeholder="e.g. Cardiology"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                      className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">License Number</label>
+                  <div className="min-w-0">
+                    <label htmlFor="reg-license" className="hc-label">
+                      License Number
+                    </label>
                     <input
+                      id="reg-license"
                       type="text"
                       value={licenseNumber}
                       onChange={(e) => setLicenseNumber(e.target.value)}
                       placeholder="e.g. MD-99120"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                      className="hc-input py-2 text-xs text-[#000000] placeholder:text-[#6B7280]"
                     />
                   </div>
                 </div>
@@ -287,11 +337,7 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-emerald-700 text-white font-semibold text-sm hover:bg-emerald-800 transition-all shadow-md shadow-emerald-700/20 disabled:opacity-50 flex items-center justify-center space-x-2"
-          >
+          <button type="submit" disabled={loading} className="hc-btn-primary w-full py-2.5">
             {loading ? (
               <span>Creating Account...</span>
             ) : (
@@ -303,9 +349,9 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <div className="text-center text-xs text-slate-500">
+        <div className="text-center text-xs text-slate-600 pt-2 border-t border-slate-100">
           Already registered?{' '}
-          <Link href="/login" className="font-semibold text-emerald-700 hover:underline">
+          <Link href="/login" className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline">
             Sign In here
           </Link>
         </div>

@@ -16,18 +16,24 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]),
 textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]) {
   color: #000000;
+  -webkit-text-fill-color: #000000;
   caret-color: #000000;
+  opacity: 1;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus,
 select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus,
 textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]):focus {
   color: #000000;
+  -webkit-text-fill-color: #000000;
 }
 
 input:not([class*="bg-slate-8"]):not([class*="bg-slate-9"])::placeholder,
 textarea:not([class*="bg-slate-8"]):not([class*="bg-slate-9"])::placeholder {
   color: #6B7280;
+  -webkit-text-fill-color: #6B7280;
   opacity: 1;
 }
 
@@ -38,6 +44,8 @@ input[type="date"]::-webkit-datetime-edit-month-field,
 input[type="date"]::-webkit-datetime-edit-day-field,
 input[type="date"]::-webkit-datetime-edit-year-field {
   color: #000000;
+  -webkit-text-fill-color: #000000;
+  opacity: 1;
 }
 
 select:not([class*="bg-slate-8"]):not([class*="bg-slate-9"]) option {
@@ -61,6 +69,7 @@ select:-webkit-autofill,
 select:-webkit-autofill:hover,
 select:-webkit-autofill:focus,
 select:-webkit-autofill:active {
+  color: #000000 !important;
   -webkit-text-fill-color: #000000 !important;
   -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
   box-shadow: 0 0 0px 1000px #ffffff inset !important;
@@ -72,6 +81,7 @@ input:autofill,
 textarea:autofill,
 select:autofill {
   color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
   background-color: #ffffff !important;
 }
 
@@ -114,7 +124,7 @@ body {
   }
 
   .hc-input {
-    @apply w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#000000] placeholder:text-[#6B7280] focus:text-[#000000] focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 transition-colors;
+    @apply w-full min-w-0 max-w-full box-border px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-[#000000] placeholder:text-[#6B7280] focus:text-[#000000] focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 transition-colors;
   }
 
   .hc-label {
