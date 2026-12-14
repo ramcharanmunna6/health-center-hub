@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AiAuthorizationService } from '../ai/ai-authorization.service';
+import { enforceHospitalTenantBoundary } from '../common/auth/governance-auth.util';
 
 export type TimeWindow = '24H' | '7D' | '30D' | '90D';
 
@@ -34,17 +35,15 @@ export class QualityMetricsService {
     actorRole: string,
     actorHospitalId?: string,
   ): void {
-    if (actorRole === 'PATIENT' || actorRole === 'CAREGIVER') {
-      throw new ForbiddenException(`Role "${actorRole}" is not authorized to access population-level quality analytics.`);
-    }
-
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorHospitalId !== hospitalId) {
-      throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
-    }
-
-    if (!['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'DOCTOR', 'SYSTEM_ADMIN'].includes(actorRole)) {
-      throw new ForbiddenException(`Unauthorized role "${actorRole}" for quality metrics access.`);
-    }
+    enforceHospitalTenantBoundary({
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      allowedRoles: ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'DOCTOR', 'SYSTEM_ADMIN'],
+      patientCaregiverDeniedMessage: `Role "${actorRole}" is not authorized to access population-level quality analytics.`,
+      unauthorizedRoleMessage: `Unauthorized role "${actorRole}" for quality metrics access.`,
+    });
   }
 
   /**

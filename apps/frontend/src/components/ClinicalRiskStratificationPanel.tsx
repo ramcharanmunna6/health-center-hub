@@ -220,32 +220,34 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
   const evalFactors = evalResult ? parseFactors(evalResult.contributingFactors) : [];
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 text-slate-100 shadow-2xl space-y-6">
+    <div className="bg-white border border-slate-200 rounded-xl p-6 text-slate-900 shadow-sm space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/30">
-              Milestone 30
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+              Clinical Risk Triage
             </span>
-            <span className="text-xs text-slate-400">National Early Warning Score (NEWS2 / MEWS)</span>
+            <span className="text-xs text-slate-500">National Early Warning Score (NEWS2 / MEWS)</span>
           </div>
-          <h2 className="text-xl font-bold text-white mt-1">Clinical Risk Stratification & Deterioration Early Warning</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+            Clinical Risk Stratification &amp; Deterioration Early Warning
+          </h2>
         </div>
-        <div className="flex items-center gap-3">
-          <label className="text-xs text-slate-400">Hospital Scope:</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-medium text-slate-600">Hospital Scope:</label>
           <input
             type="text"
             value={hospitalId}
             onChange={(e) => setHospitalId(e.target.value)}
             readOnly={Boolean(propHospitalId || authHospitalId)}
             placeholder="Enter hospital ID"
-            className="bg-slate-800 border border-slate-700 text-xs text-white rounded-md px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="bg-white border border-slate-300 text-xs text-slate-900 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-600"
           />
           <button
             onClick={loadCohort}
             disabled={cohortLoading || !hospitalId}
-            className="bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 px-3 py-1.5 rounded-md border border-slate-700 disabled:opacity-50"
+            className="bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 disabled:opacity-50"
           >
             {cohortLoading ? 'Loading...' : 'Refresh'}
           </button>
@@ -253,17 +255,17 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       </div>
 
       {!hospitalId && (
-        <div className="bg-amber-950/40 border border-amber-800/60 rounded-lg p-4 text-xs text-amber-200">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-xs text-amber-800">
           No hospital scope is assigned to the current session. Provide a hospital ID to load risk stratification data.
         </div>
       )}
 
       {error && (
-        <div className="bg-rose-950/50 border border-rose-800 rounded-lg p-4 flex items-center justify-between text-xs text-rose-200">
+        <div className="bg-rose-50 border border-rose-200 rounded-lg p-4 flex items-center justify-between text-xs text-rose-800">
           <span>{error}</span>
           <button
             onClick={loadCohort}
-            className="bg-rose-800 hover:bg-rose-700 text-white px-3 py-1 rounded font-semibold"
+            className="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1 rounded-md font-semibold"
           >
             Retry
           </button>
@@ -271,87 +273,87 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       )}
 
       {actionError && (
-        <div className="bg-rose-950/50 border border-rose-800 rounded-lg p-3 text-xs text-rose-200">
+        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-800">
           {actionError}
         </div>
       )}
 
       {cohortData?.privacySuppressed && (
-        <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-amber-300">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
           Privacy guard active: cohort counts are suppressed when fewer than 5 evaluated patients exist in this hospital.
         </div>
       )}
 
       {/* Stratification KPI Banner */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-rose-950/40 border border-rose-800/40 rounded-lg p-4">
-          <div className="text-xs text-rose-300 font-medium">Critical Risk (NEWS2 &ge; 7)</div>
-          <div className="text-2xl font-black text-rose-400 mt-1">
+        <div className="bg-rose-50/70 border border-rose-200 rounded-lg p-4">
+          <div className="text-xs text-rose-800 font-medium">Critical Risk (NEWS2 &ge; 7)</div>
+          <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1">
             {cohortLoading ? '...' : formatStratificationCount(counts?.CRITICAL)}
           </div>
-          <div className="text-[10px] text-rose-400/80 mt-1">Immediate Escalated Dispatch</div>
+          <div className="text-[11px] text-rose-700/80 mt-1">Immediate Escalated Dispatch</div>
         </div>
 
-        <div className="bg-amber-950/40 border border-amber-800/40 rounded-lg p-4">
-          <div className="text-xs text-amber-300 font-medium">High Risk (NEWS2 5-6)</div>
-          <div className="text-2xl font-black text-amber-400 mt-1">
+        <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-4">
+          <div className="text-xs text-amber-800 font-medium">High Risk (NEWS2 5-6)</div>
+          <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1">
             {cohortLoading ? '...' : formatStratificationCount(counts?.HIGH)}
           </div>
-          <div className="text-[10px] text-amber-400/80 mt-1">Urgent Nursing Review (30m)</div>
+          <div className="text-[11px] text-amber-700/80 mt-1">Urgent Nursing Review (30m)</div>
         </div>
 
-        <div className="bg-blue-950/40 border border-blue-800/40 rounded-lg p-4">
-          <div className="text-xs text-blue-300 font-medium">Moderate Risk (NEWS2 3-4)</div>
-          <div className="text-2xl font-black text-blue-400 mt-1">
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-700 font-medium">Moderate Risk (NEWS2 3-4)</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
             {cohortLoading ? '...' : formatStratificationCount(counts?.MEDIUM)}
           </div>
-          <div className="text-[10px] text-blue-400/80 mt-1">4-Hour Vital Monitoring</div>
+          <div className="text-[11px] text-slate-500 mt-1">4-Hour Vital Monitoring</div>
         </div>
 
-        <div className="bg-emerald-950/40 border border-emerald-800/40 rounded-lg p-4">
-          <div className="text-xs text-emerald-300 font-medium">Low Risk (NEWS2 0-2)</div>
-          <div className="text-2xl font-black text-emerald-400 mt-1">
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-4">
+          <div className="text-xs text-emerald-800 font-medium">Low Risk (NEWS2 0-2)</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-700 mt-1">
             {cohortLoading ? '...' : formatStratificationCount(counts?.LOW)}
           </div>
-          <div className="text-[10px] text-emerald-400/80 mt-1">Routine Telemetry</div>
+          <div className="text-[11px] text-emerald-700/80 mt-1">Routine Telemetry</div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 gap-6 text-sm font-medium">
+      <div className="flex border-b border-slate-200 gap-4 sm:gap-6 text-xs sm:text-sm font-medium overflow-x-auto">
         <button
           onClick={() => setActiveTab('TRIAGE')}
-          className={`pb-3 transition-colors border-b-2 ${
-            activeTab === 'TRIAGE' ? 'border-rose-500 text-rose-400 font-semibold' : 'border-transparent text-slate-400 hover:text-slate-200'
+          className={`pb-3 transition-colors border-b-2 shrink-0 ${
+            activeTab === 'TRIAGE' ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           Patient Deterioration Evaluator
         </button>
         <button
           onClick={() => setActiveTab('ESCALATIONS')}
-          className={`pb-3 transition-colors border-b-2 flex items-center gap-2 ${
-            activeTab === 'ESCALATIONS' ? 'border-rose-500 text-rose-400 font-semibold' : 'border-transparent text-slate-400 hover:text-slate-200'
+          className={`pb-3 transition-colors border-b-2 flex items-center gap-2 shrink-0 ${
+            activeTab === 'ESCALATIONS' ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           Active Safety Escalations
           {activeEscalations.filter((e) => e.actionStatus === 'ACTIVE').length > 0 && (
-            <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+            <span className="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
               {activeEscalations.filter((e) => e.actionStatus === 'ACTIVE').length}
             </span>
           )}
         </button>
         <button
           onClick={() => setActiveTab('AI_ADVISORY')}
-          className={`pb-3 transition-colors border-b-2 ${
-            activeTab === 'AI_ADVISORY' ? 'border-rose-500 text-rose-400 font-semibold' : 'border-transparent text-slate-400 hover:text-slate-200'
+          className={`pb-3 transition-colors border-b-2 shrink-0 ${
+            activeTab === 'AI_ADVISORY' ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           AI Shift-Handover Triage
         </button>
         <button
           onClick={() => setActiveTab('FHIR')}
-          className={`pb-3 transition-colors border-b-2 ${
-            activeTab === 'FHIR' ? 'border-rose-500 text-rose-400 font-semibold' : 'border-transparent text-slate-400 hover:text-slate-200'
+          className={`pb-3 transition-colors border-b-2 shrink-0 ${
+            activeTab === 'FHIR' ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           FHIR R4 RiskAssessment Export
@@ -361,14 +363,14 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       {/* TAB CONTENT: TRIAGE */}
       {activeTab === 'TRIAGE' && (
         <div className="space-y-6">
-          <div className="bg-slate-850 border border-slate-800 rounded-lg p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-slate-200">Patient Deterioration Risk Evaluator</h3>
-            <div className="flex flex-col sm:flex-row items-center gap-4">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-5 space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">Patient Deterioration Risk Evaluator</h3>
+            <div className="flex flex-col sm:flex-row items-center gap-3">
               {cohortPatients.length > 0 ? (
                 <select
                   value={selectedPatientId}
                   onChange={(e) => setSelectedPatientId(e.target.value)}
-                  className="w-full sm:w-80 bg-slate-900 border border-slate-700 text-sm text-white rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full sm:w-80 bg-white border border-slate-300 text-sm text-slate-900 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   {cohortPatients.map((p) => (
                     <option key={p.patientId} value={p.patientId}>
@@ -382,13 +384,13 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
                   value={selectedPatientId}
                   onChange={(e) => setSelectedPatientId(e.target.value)}
                   placeholder="Enter patient ID to evaluate"
-                  className="w-full sm:w-80 bg-slate-900 border border-slate-700 text-sm text-white rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full sm:w-80 bg-white border border-slate-300 text-sm text-slate-900 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               )}
               <button
                 onClick={handleEvaluateRisk}
                 disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
-                className="w-full sm:w-auto bg-rose-600 hover:bg-rose-500 text-white font-medium px-5 py-2 rounded-md text-sm transition-all disabled:opacity-50"
+                className="w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800 text-white font-medium px-5 py-2 rounded-lg text-sm transition-colors disabled:opacity-50"
               >
                 {actionLoading ? 'Evaluating Telemetry...' : 'Evaluate Patient Risk Score'}
               </button>
@@ -396,16 +398,16 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
           </div>
 
           {evalResult && (
-            <div className="bg-slate-950 border border-slate-800 rounded-lg p-6 space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-400 font-medium">Evaluation Result</span>
+                <span className="text-xs text-slate-600 font-medium">Evaluation Result</span>
                 <span
-                  className={`px-3 py-1 rounded-md text-xs font-bold ${
+                  className={`px-3 py-1 rounded-md text-xs font-semibold ${
                     evalResult.riskCategory === 'CRITICAL'
-                      ? 'bg-rose-950 text-rose-400 border border-rose-800'
+                      ? 'bg-rose-50 text-rose-800 border border-rose-200'
                       : evalResult.riskCategory === 'HIGH'
-                      ? 'bg-amber-950 text-amber-400 border border-amber-800'
-                      : 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                   }`}
                 >
                   CATEGORY: {evalResult.riskCategory}
@@ -413,26 +415,26 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-                <div className="bg-slate-900 p-3 rounded border border-slate-800">
-                  <div className="text-xs text-slate-400">NEWS2 Score</div>
-                  <div className="text-2xl font-black text-rose-400">{evalResult.news2Score} / 20</div>
+                <div className="bg-white p-3 rounded-lg border border-slate-200">
+                  <div className="text-xs text-slate-500">NEWS2 Score</div>
+                  <div className="text-2xl font-bold text-rose-700">{evalResult.news2Score} / 20</div>
                 </div>
-                <div className="bg-slate-900 p-3 rounded border border-slate-800">
-                  <div className="text-xs text-slate-400">MEWS Score</div>
-                  <div className="text-2xl font-black text-amber-400">{evalResult.mewsScore} / 14</div>
+                <div className="bg-white p-3 rounded-lg border border-slate-200">
+                  <div className="text-xs text-slate-500">MEWS Score</div>
+                  <div className="text-2xl font-bold text-amber-700">{evalResult.mewsScore} / 14</div>
                 </div>
-                <div className="bg-slate-900 p-3 rounded border border-slate-800">
-                  <div className="text-xs text-slate-400">Escalation Status</div>
-                  <div className="text-lg font-bold text-white mt-1">
+                <div className="bg-white p-3 rounded-lg border border-slate-200">
+                  <div className="text-xs text-slate-500">Escalation Status</div>
+                  <div className="text-lg font-bold text-slate-900 mt-1">
                     {evalResult.isEscalated ? 'TRIGGERED' : 'NONE'}
                   </div>
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-400 font-semibold">Contributing Physiological Triggers:</div>
+                <div className="text-xs text-slate-700 font-semibold">Contributing Physiological Triggers:</div>
                 {evalFactors.length > 0 ? (
-                  <ul className="list-disc list-inside text-xs text-slate-300 mt-1 space-y-1">
+                  <ul className="list-disc list-inside text-xs text-slate-700 mt-1 space-y-1">
                     {evalFactors.map((f, idx) => (
                       <li key={idx}>{f}</li>
                     ))}
@@ -442,7 +444,7 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
                 )}
               </div>
 
-              <div className="bg-rose-950/30 border border-rose-900/50 p-3 rounded text-xs text-rose-200">
+              <div className="bg-rose-50 border border-rose-200 p-3 rounded-lg text-xs text-rose-900">
                 <strong>Recommended Clinical Action:</strong> {evalResult.recommendedAction}
               </div>
             </div>
@@ -453,9 +455,9 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       {/* TAB CONTENT: ESCALATIONS */}
       {activeTab === 'ESCALATIONS' && (
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-slate-200">Active Safety Escalation Protocols</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Active Safety Escalation Protocols</h3>
           {activeEscalations.length === 0 ? (
-            <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-center py-8 text-xs text-slate-500 bg-slate-50 rounded-lg border border-slate-200">
               No active clinical safety escalations for this hospital.
             </div>
           ) : (
@@ -463,17 +465,17 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
               {activeEscalations.map((esc) => (
                 <div
                   key={esc.id}
-                  className="bg-slate-950 border border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                  className="bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-rose-400">{esc.severity}</span>
-                      <span className="text-xs text-slate-400">| Patient: {esc.patientId}</span>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-xs font-bold text-rose-700">{esc.severity}</span>
+                      <span className="text-xs text-slate-600">| Patient: {esc.patientId}</span>
+                      <span className="text-[11px] text-slate-500">
                         ({new Date(esc.createdAt).toLocaleString()})
                       </span>
                     </div>
-                    <div className="text-sm text-slate-200 font-medium mt-1">{esc.triggerReason}</div>
+                    <div className="text-sm text-slate-900 font-medium mt-1">{esc.triggerReason}</div>
                   </div>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -481,12 +483,12 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
                       <button
                         onClick={() => handleAcknowledgeEscalation(esc.id)}
                         disabled={actionLoading}
-                        className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-1.5 rounded transition-all disabled:opacity-50"
+                        className="bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold px-4 py-1.5 rounded-lg transition-colors disabled:opacity-50"
                       >
-                        Acknowledge & Triage
+                        Acknowledge &amp; Triage
                       </button>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1 rounded">
+                      <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-md">
                         {esc.actionStatus}
                       </span>
                     )}
@@ -501,31 +503,31 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       {/* TAB CONTENT: AI ADVISORY */}
       {activeTab === 'AI_ADVISORY' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-200">Consent-Bound AI Deterioration Triage Advisory</h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-slate-900">Consent-Bound AI Deterioration Triage Advisory</h3>
             <button
               onClick={handleGenerateAiTriage}
               disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
-              className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-2 rounded transition-all disabled:opacity-50"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
             >
               {actionLoading ? 'Generating...' : 'Generate AI Shift Handover Summary'}
             </button>
           </div>
 
           {aiTriageSummary ? (
-            <div className="bg-slate-950 border border-slate-800 rounded-lg p-5 space-y-3">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-emerald-400 font-semibold">Consent & PII Minimization Passed</span>
-                <span className="text-[10px] text-rose-400 bg-rose-950 border border-rose-800 px-2 py-0.5 rounded font-bold">
+                <span className="text-xs text-emerald-800 font-semibold">Consent &amp; PII Minimization Passed</span>
+                <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-semibold">
                   REQUIRES CLINICIAN REVIEW
                 </span>
               </div>
-              <p className="text-xs text-slate-300 font-mono leading-relaxed bg-slate-900 p-4 rounded border border-slate-800">
+              <p className="text-xs text-slate-800 font-mono leading-relaxed bg-white p-4 rounded-lg border border-slate-200">
                 {aiTriageSummary}
               </p>
             </div>
           ) : (
-            <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-center py-8 text-xs text-slate-500 bg-slate-50 rounded-lg border border-slate-200">
               Select or enter a patient ID and click &quot;Generate AI Shift Handover Summary&quot; to request consent-bound PII-minimized deterioration triage.
             </div>
           )}
@@ -535,23 +537,23 @@ export function ClinicalRiskStratificationPanel({ hospitalId: propHospitalId }: 
       {/* TAB CONTENT: FHIR */}
       {activeTab === 'FHIR' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-200">FHIR R4 RiskAssessment Resource Bundle</h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-slate-900">FHIR R4 RiskAssessment Resource Bundle</h3>
             <button
               onClick={handleExportFhir}
               disabled={actionLoading || !hospitalId || !selectedPatientId.trim()}
-              className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium px-4 py-2 rounded border border-slate-700 transition-all disabled:opacity-50"
+              className="bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium px-4 py-2 rounded-lg border border-slate-300 transition-colors disabled:opacity-50"
             >
               {actionLoading ? 'Exporting...' : 'Generate FHIR Bundle'}
             </button>
           </div>
 
           {fhirBundle ? (
-            <pre className="bg-slate-950 text-slate-300 p-4 rounded-lg border border-slate-800 text-[11px] overflow-x-auto max-h-80 font-mono">
+            <pre className="bg-slate-50 text-slate-800 p-4 rounded-lg border border-slate-200 text-[11px] overflow-x-auto max-h-80 font-mono">
               {JSON.stringify(fhirBundle, null, 2)}
             </pre>
           ) : (
-            <div className="text-center py-8 text-xs text-slate-500 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="text-center py-8 text-xs text-slate-500 bg-slate-50 rounded-lg border border-slate-200">
               Select or enter a patient ID and click &quot;Generate FHIR Bundle&quot; to inspect inter-hospital RiskAssessment JSON payload.
             </div>
           )}

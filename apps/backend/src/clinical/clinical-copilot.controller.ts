@@ -13,6 +13,8 @@ import {
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
 import {
   ClinicalCopilotService,
   AssembleContextDto,
@@ -64,6 +66,7 @@ export class ClinicalCopilotController {
    * Assemble minimum-necessary consultation context & AI summary
    */
   @Post('consultation/context')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async assembleConsultationContext(
     @Body() dto: AssembleContextDto,
     @Request() req?: any,
@@ -82,6 +85,7 @@ export class ClinicalCopilotController {
    * AI-assisted structured clinical note drafting
    */
   @Post('notes/draft')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async draftClinicalNote(
     @Body() dto: DraftNoteDto,
     @Request() req?: any,
@@ -100,6 +104,7 @@ export class ClinicalCopilotController {
    * Clinician review, edit, reject, or approve/finalize clinical note draft
    */
   @Patch('notes/:id/review')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async reviewClinicalNote(
     @Param('id') noteId: string,
     @Body() dto: ReviewNoteDto,
@@ -119,6 +124,7 @@ export class ClinicalCopilotController {
    * Propose a new Care Plan & Tasks
    */
   @Post('care-plans/propose')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN, UserRole.PATIENT)
   async proposeCarePlan(
     @Body() dto: ProposeCarePlanDto,
     @Request() req?: any,
@@ -137,6 +143,7 @@ export class ClinicalCopilotController {
    * Authoritative Clinician Care Plan Approval (PROPOSED -> ACTIVE)
    */
   @Patch('care-plans/:id/approve')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async approveCarePlan(
     @Param('id') planId: string,
     @Body() dto: ApproveCarePlanDto,
@@ -156,6 +163,7 @@ export class ClinicalCopilotController {
    * Query care plans for a patient (Consent/RBAC guarded)
    */
   @Get('care-plans/patient/:patientId')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async getPatientCarePlans(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
@@ -176,6 +184,7 @@ export class ClinicalCopilotController {
    * Update Care Plan Task Status
    */
   @Patch('care-plans/tasks/:taskId/status')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async updateTaskStatus(
     @Param('taskId') taskId: string,
     @Body() dto: UpdateTaskStatusDto,
@@ -195,6 +204,7 @@ export class ClinicalCopilotController {
    * Generate multidisciplinary AI referral synthesis draft
    */
   @Post('referral-synthesis')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async synthesizeReferral(
     @Body() dto: ReferralSynthesisDto,
     @Request() req?: any,

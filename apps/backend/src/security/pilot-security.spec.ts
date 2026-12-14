@@ -81,6 +81,7 @@ describe('Milestone 10 — Real-Hospital Pilot Readiness & Security Hardening Te
     medicalRecord: { findMany: jest.fn().mockResolvedValue([]) },
     document: { findMany: jest.fn().mockResolvedValue([]) },
     referral: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: jest.fn(async (cb: (tx: any) => Promise<any>) => cb(mockPrisma)),
   };
 
   const mockAuditService = {

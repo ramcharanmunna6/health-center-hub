@@ -7,6 +7,7 @@ import { MedicationSafetyAlert } from './clinical.types';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
 import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { authorizeDelegatedCaregiverAccess } from '../common/auth/caregiver-authorization.util';
 
 @Injectable()
 export class MedicationSafetyService {
@@ -112,9 +113,17 @@ export class MedicationSafetyService {
   private async verifyPrescriptionAccess(user: any, targetPatientId: string): Promise<void> {
     if (user.role === UserRole.PATIENT) {
       const p = await this.prisma.patient.findUnique({ where: { userId: user.id } });
-      if (!p || p.id !== targetPatientId) {
-        throw new ForbiddenException('Patient Security Violation: Cannot check safety for another patient');
+      if (p && p.id === targetPatientId) {
+        return;
       }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [CaregiverScope.PRESCRIPTIONS],
+        { matchMode: 'ALL' },
+      );
       return;
     }
 
@@ -155,24 +164,14 @@ export class MedicationSafetyService {
     }
 
     if (user.role === UserRole.CAREGIVER) {
-      const now = new Date();
-      const caregiverAccess = await this.prisma.caregiverAccess.findFirst({
-        where: {
-          patientId: targetPatientId,
-          caregiverUserId: user.id,
-          status: 'ACTIVE',
-          revokedAt: null,
-        },
-      });
-
-      if (!caregiverAccess || (caregiverAccess.expiresAt && caregiverAccess.expiresAt <= now)) {
-        throw new ForbiddenException(`Caregiver does not have active access for Patient ${targetPatientId}`);
-      }
-
-      const scopes = caregiverAccess.grantedScopes ? caregiverAccess.grantedScopes.split(',') : [];
-      if (!scopes.includes(CaregiverScope.PRESCRIPTIONS)) {
-        throw new ForbiddenException(`Caregiver lacks PRESCRIPTIONS delegated scope for Patient ${targetPatientId}`);
-      }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [CaregiverScope.PRESCRIPTIONS],
+        { matchMode: 'ALL' },
+      );
       return;
     }
 

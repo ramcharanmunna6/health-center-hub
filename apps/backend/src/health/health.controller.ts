@@ -1,8 +1,12 @@
-import { Controller, Get, ServiceUnavailableException, Header, UseGuards, Req, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException, Header, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { MetricsService } from '../common/observability/metrics.service';
 import { ErrorReporterService } from '../common/observability/error-reporter.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
 
 @Controller('v1/health')
 export class HealthController {
@@ -46,6 +50,8 @@ export class HealthController {
   }
 
   @Get('details')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOSPITAL_ADMIN)
   async getDetails() {
     const configSummary = this.envSafety.getSafeConfigSummary();
     let dbStatus = 'disconnected';
@@ -85,11 +91,15 @@ export class HealthController {
   }
 
   @Get('metrics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOSPITAL_ADMIN)
   getOperationalMetrics() {
     return this.metricsService.getMetricsSummary();
   }
 
   @Get('prometheus')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOSPITAL_ADMIN)
   @Header('Content-Type', 'text/plain; version=0.0.4')
   getPrometheusMetrics() {
     return this.metricsService.getPrometheusMetrics();

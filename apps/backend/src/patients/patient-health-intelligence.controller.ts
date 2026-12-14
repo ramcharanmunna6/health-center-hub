@@ -122,7 +122,7 @@ export class PatientHealthIntelligenceController {
   }
 
   @Get('caregiver-view/:patientId')
-  @Roles(UserRole.CAREGIVER)
+  @Roles(UserRole.CAREGIVER, UserRole.PATIENT)
   @ApiOperation({ summary: 'Get scope-bounded patient view for authorized caregiver' })
   async getCaregiverPatientView(@Request() req: any, @Param('patientId') patientId: string) {
     return this.healthIntelligenceService.getCaregiverPatientView(req.user, patientId);

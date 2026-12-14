@@ -131,6 +131,7 @@ describe('TimelineService (Smart Patient Timeline Read Model)', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma.caregiverAccess.findFirst.mockResolvedValue(null);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -169,7 +170,10 @@ describe('TimelineService (Smart Patient Timeline Read Model)', () => {
     mockPrisma.doctor.findUnique.mockResolvedValue(mockDoctor);
     mockPrisma.consent.findFirst.mockResolvedValue({
       id: 'consent-1',
+      status: 'ACTIVE',
       grantedScopes: 'PRESCRIPTIONS',
+      expiresAt: new Date(Date.now() + 86400000),
+      revokedAt: null,
     });
     mockPrisma.prescription.findMany.mockResolvedValue([mockPrescription]);
 

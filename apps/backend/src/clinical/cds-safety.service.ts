@@ -13,6 +13,10 @@ import { CaregiversService } from '../caregivers/caregivers.service';
 import { AiAuthorizationService } from '../ai/ai-authorization.service';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { MetricsService } from '../common/observability/metrics.service';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { ConsentScope } from '../common/enums/consent-scope.enum';
+import { authorizeDelegatedCaregiverAccess } from '../common/auth/caregiver-authorization.util';
+import { authorizeDoctorHospitalConsent } from '../common/auth/doctor-consent.util';
 
 export type AdverseSeverity = 'MILD' | 'MODERATE' | 'SEVERE' | 'LIFE_THREATENING';
 export type AdverseStatus = 'REPORTED' | 'UNDER_REVIEW' | 'ACTION_TAKEN' | 'RESOLVED' | 'CLOSED';
@@ -73,68 +77,66 @@ export class CdsSafetyService {
     actorId: string,
     actorRole: string,
     actorHospitalId?: string,
+    requiredCaregiverScopes: CaregiverScope[] = [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.PRESCRIPTIONS],
+    caregiverMatchMode: 'ALL' | 'ANY' = 'ANY',
+    doctorMatchMode: 'ALL' | 'ANY' = caregiverMatchMode,
   ): Promise<void> {
     // 1. Cross-hospital tenant boundary check
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER') {
+    if (actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER' && actorRole !== 'DOCTOR') {
+      if (!actorHospitalId) {
+        throw new ForbiddenException('Hospital ownership context is required for patient safety record access.');
+      }
       if (actorHospitalId !== hospitalId) {
         throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
       }
     }
 
-    // 2. Patient role check
+    // 2. Patient role check (self-access or explicitly delegated caregiver relationship)
     if (actorRole === 'PATIENT') {
+      let ownPatientId: string | null = null;
       try {
         const p = await this.prisma.patient.findUnique({ where: { userId: actorId } });
-        const matchedId = p ? p.id : actorId;
-        if (matchedId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify safety records belonging to another patient.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        if (actorId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify safety records belonging to another patient.');
-        }
+        ownPatientId = p ? p.id : null;
+      } catch {
+        ownPatientId = null;
       }
+      if (ownPatientId === patientId) {
+        return;
+      }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        actorId,
+        actorRole,
+        patientId,
+        requiredCaregiverScopes,
+        { matchMode: caregiverMatchMode },
+      );
       return;
     }
 
-    // 3. Caregiver role check
+    // 3. Caregiver role check (strict centralized validation: ACTIVE, revokedAt: null, expiry, exact parsed scopes)
     if (actorRole === 'CAREGIVER') {
-      try {
-        const cg = await this.prisma.caregiverAccess.findFirst({
-          where: {
-            patientId,
-            caregiverUserId: actorId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!cg || (!cg.grantedScopes.includes('MEDICAL_RECORDS') && !cg.grantedScopes.includes('PRESCRIPTIONS'))) {
-          throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or PRESCRIPTIONS scope.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or PRESCRIPTIONS scope.');
-      }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        actorId,
+        actorRole,
+        patientId,
+        requiredCaregiverScopes,
+        { matchMode: caregiverMatchMode },
+      );
       return;
     }
 
-    // 4. Doctor role check (Requires active consent)
+    // 4. Doctor role check (Requires active, non-revoked, non-expired consent with matching scopes and hospital)
     if (actorRole === 'DOCTOR') {
-      try {
-        const consent = await this.prisma.consent.findFirst({
-          where: {
-            patientId,
-            requestingHospitalId: hospitalId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!consent) {
-          throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-      }
+      await authorizeDoctorHospitalConsent(this.prisma, {
+        patientId,
+        hospitalId,
+        actorId,
+        actorHospitalId,
+        requiredScopes: [ConsentScope.MEDICAL_RECORDS, ConsentScope.PRESCRIPTIONS],
+        matchMode: doctorMatchMode,
+      });
       return;
     }
 
@@ -395,7 +397,15 @@ export class CdsSafetyService {
     actorRole: string,
     actorHospitalId?: string,
   ): Promise<CdsEvaluationResultDto> {
-    await this.verifyPatientAccess(patientId, hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      patientId,
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.PRESCRIPTIONS],
+      'ALL',
+    );
 
     const alerts: {
       id: string;
@@ -535,16 +545,27 @@ export class CdsSafetyService {
       throw new ForbiddenException('AI systems cannot autonomously request AI CDS safety advisories.');
     }
 
-    await this.verifyPatientAccess(patientId, hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      patientId,
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.PRESCRIPTIONS],
+      'ALL',
+      'ALL',
+    );
 
-    // Dynamic consent check for Doctors
+    // Explicit dynamic non-revoked, non-expired clinical+Rx consent check for Doctors
     if (actorRole === 'DOCTOR') {
-      const consent = await this.prisma.consent.findFirst({
-        where: { patientId, requestingHospitalId: hospitalId, status: 'ACTIVE' },
+      await authorizeDoctorHospitalConsent(this.prisma, {
+        patientId,
+        hospitalId,
+        actorId,
+        actorHospitalId,
+        requiredScopes: [ConsentScope.MEDICAL_RECORDS, ConsentScope.PRESCRIPTIONS],
+        matchMode: 'ALL',
       });
-      if (!consent) {
-        throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent.`);
-      }
     }
 
     if (this.aiAuthService) {

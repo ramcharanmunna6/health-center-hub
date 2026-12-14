@@ -110,7 +110,15 @@ describe('Milestone 28 — Clinical AI Consultation Co-Pilot & Dynamic Care Plan
     consent: {
       findFirst: jest.fn().mockImplementation(({ where }) => {
         if (where.patientId === 'pat-1' && where.requestingHospitalId === 'hosp-1' && where.status === 'ACTIVE') {
-          return Promise.resolve({ id: 'consent-1', patientId: 'pat-1', status: 'ACTIVE' });
+          return Promise.resolve({
+            id: 'consent-1',
+            patientId: 'pat-1',
+            requestingHospitalId: 'hosp-1',
+            status: 'ACTIVE',
+            grantedScopes: 'PROFILE,MEDICAL_RECORDS,PRESCRIPTIONS,APPOINTMENTS',
+            expiresAt: new Date(Date.now() + 86400000),
+            revokedAt: null,
+          });
         }
         return Promise.resolve(null);
       }),

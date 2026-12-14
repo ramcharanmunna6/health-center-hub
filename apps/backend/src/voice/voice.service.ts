@@ -10,12 +10,13 @@ import { VoiceCommandParser } from './voice-command-parser';
 import { DemoSpeechProvider } from './providers/demo-speech.provider';
 import { VoiceAuthorizationService } from './voice-authorization.service';
 import { VoiceCommand, VoiceResponse, VoiceState, VoiceLanguage, VoiceIntent, ConfirmationTokenPayload } from './voice.types';
+import { resolveJwtSecret } from '../common/env/environment.util';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class VoiceService {
   private confirmationStore = new Map<string, ConfirmationTokenPayload>();
-  private readonly TOKEN_SECRET = process.env.JWT_SECRET || 'health_hub_voice_secret_key_2026';
+  private readonly TOKEN_SECRET = resolveJwtSecret();
 
   constructor(
     private prisma: PrismaService,

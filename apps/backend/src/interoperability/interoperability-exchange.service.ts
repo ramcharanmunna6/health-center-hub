@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UserRole } from '../common/enums/user-role.enum';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
 import { ConsentService } from '../consent/consent.service';
 import { CaregiversService } from '../caregivers/caregivers.service';
 import { FhirValidatorService } from './fhir/fhir-validator.service';
@@ -102,13 +103,24 @@ export class InteroperabilityExchangeService {
    */
   async createExchangeRequest(user: any, dto: CreateExchangeRequestDto) {
     const correlationId = `exch-corr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const actorId = user?.id || user?.userId;
+    if (!actorId || !user?.role) {
+      throw new ForbiddenException('Access Denied: Unauthenticated user context');
+    }
 
     // Tenant Check
     if (user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) {
-      const callerHospitalId = await this.getHospitalIdForUser(user);
+      const callerHospitalId = await this.getHospitalIdForUser({ ...user, id: actorId });
       if (dto.hospitalId && dto.hospitalId !== callerHospitalId) {
         throw new ForbiddenException(`Tenant Isolation: Cannot create exchange request for foreign hospital ${dto.hospitalId}`);
       }
+    } else if (user.role === UserRole.PATIENT) {
+      const callerPatient = await this.prisma.patient.findUnique({ where: { userId: actorId } });
+      if (!callerPatient || callerPatient.id !== dto.patientId) {
+        throw new ForbiddenException('Patients can only create interoperability exchange requests for their own record.');
+      }
+    } else if (user.role === UserRole.CAREGIVER) {
+      throw new ForbiddenException('Caregivers are not permitted to initiate clinical data exchanges.');
     }
 
     // Verify Patient Existence
@@ -192,15 +204,65 @@ export class InteroperabilityExchangeService {
    * FEATURE 2 — Patient-Controlled Exchange Requests Listing
    */
   async getExchangeRequestsForUser(user: any, targetPatientId?: string, hospitalId?: string) {
+    const actorId = user?.id || user?.userId;
+    if (!actorId || !user?.role) {
+      throw new ForbiddenException('Access Denied: Unauthenticated user context');
+    }
+    const normalizedUser = { ...user, id: actorId };
     let patientId = targetPatientId;
+    let scopedHospitalId = hospitalId;
 
     if (user.role === UserRole.PATIENT) {
-      const patient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
+      const patient = await this.prisma.patient.findUnique({ where: { userId: actorId } });
       if (!patient) throw new NotFoundException('Patient profile not found.');
-      patientId = patient.id;
-    } else if (user.role === UserRole.CAREGIVER && targetPatientId) {
-      await this.caregiversService.authorizeCaregiverAccess(user, targetPatientId, 'MEDICAL_RECORDS' as any);
+      if (targetPatientId && targetPatientId !== patient.id) {
+        await this.caregiversService.authorizeCaregiverAccess(
+          normalizedUser,
+          targetPatientId,
+          CaregiverScope.MEDICAL_RECORDS,
+        );
+        patientId = targetPatientId;
+      } else {
+        patientId = patient.id;
+      }
+    } else if (user.role === UserRole.CAREGIVER) {
+      if (!targetPatientId) {
+        throw new ForbiddenException(
+          'Caregiver Access Denied: patientId is required when querying exchange requests.',
+        );
+      }
+      await this.caregiversService.authorizeCaregiverAccess(
+        normalizedUser,
+        targetPatientId,
+        CaregiverScope.MEDICAL_RECORDS,
+      );
       patientId = targetPatientId;
+    } else if (user.role === UserRole.DOCTOR) {
+      const doctorHospitalId = await this.getHospitalIdForUser(normalizedUser);
+      if (scopedHospitalId && scopedHospitalId !== doctorHospitalId) {
+        throw new ForbiddenException('Cross-hospital interoperability request enumeration is denied.');
+      }
+      scopedHospitalId = doctorHospitalId;
+      if (targetPatientId) {
+        const consented = await this.consentService.authorize(
+          normalizedUser,
+          targetPatientId,
+          'MEDICAL_RECORDS',
+        );
+        if (!consented) {
+          throw new ForbiddenException(
+            `Doctor Access Denied: Active patient consent is required for Patient ${targetPatientId}.`,
+          );
+        }
+      }
+    } else if (user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) {
+      const staffHospitalId = await this.getHospitalIdForUser(normalizedUser);
+      if (scopedHospitalId && scopedHospitalId !== staffHospitalId) {
+        throw new ForbiddenException('Cross-hospital interoperability request enumeration is denied.');
+      }
+      scopedHospitalId = staffHospitalId;
+    } else if (user.role !== 'SYSTEM_ADMIN') {
+      throw new ForbiddenException('Access Denied: Role is not permitted to list interoperability exchange requests.');
     }
 
     const whereImport: any = {};
@@ -211,9 +273,9 @@ export class InteroperabilityExchangeService {
       whereExport.patientId = patientId;
     }
 
-    if (hospitalId) {
-      whereImport.hospitalId = hospitalId;
-      whereExport.targetOrganizationId = hospitalId;
+    if (scopedHospitalId) {
+      whereImport.hospitalId = scopedHospitalId;
+      whereExport.targetOrganizationId = scopedHospitalId;
     }
 
     const [imports, exports] = await Promise.all([
@@ -550,10 +612,57 @@ export class InteroperabilityExchangeService {
    * FEATURE 9 — Exchange Provenance Audit Trail
    */
   async getExchangeProvenance(user: any, patientId?: string, limit: number = 20) {
-    const hospitalId = await this.getHospitalIdForUser(user);
+    const actorId = user?.id || user?.userId;
+    if (!actorId || !user?.role) {
+      throw new ForbiddenException('Access Denied: Unauthenticated user context');
+    }
+    const normalizedUser = { ...user, id: actorId };
+    let scopedPatientId = patientId;
+
+    if (user.role === UserRole.PATIENT) {
+      const ownPatient = await this.prisma.patient.findUnique({ where: { userId: actorId } });
+      if (!ownPatient) throw new NotFoundException('Patient profile not found.');
+      if (patientId && patientId !== ownPatient.id) {
+        await this.caregiversService.authorizeCaregiverAccess(
+          normalizedUser,
+          patientId,
+          CaregiverScope.MEDICAL_RECORDS,
+        );
+      } else {
+        scopedPatientId = ownPatient.id;
+      }
+      const records = await this.prisma.importedRecordProvenance.findMany({
+        where: { patientId: scopedPatientId },
+        take: Math.min(limit, 50),
+        orderBy: { importedAt: 'desc' },
+        include: {
+          sourceOrganization: { select: { id: true, name: true, code: true } },
+        },
+      });
+      return {
+        hospitalId: null,
+        provenanceRecordsCount: records.length,
+        records: records.map((r) => ({
+          id: r.id,
+          patientId: r.patientId,
+          sourceOrganization: r.sourceOrganization.name,
+          resourceType: r.resourceType,
+          externalResourceId: r.externalResourceId,
+          importStatus: r.importStatus,
+          dataHash: r.dataHash,
+          importedAt: r.importedAt.toISOString(),
+        })),
+      };
+    }
+
+    if (user.role === UserRole.CAREGIVER) {
+      throw new ForbiddenException('Caregivers are not permitted to query interoperability provenance records directly.');
+    }
+
+    const hospitalId = await this.getHospitalIdForUser(normalizedUser);
 
     const where: any = { sourceOrganizationId: hospitalId };
-    if (patientId) where.patientId = patientId;
+    if (scopedPatientId) where.patientId = scopedPatientId;
 
     const records = await this.prisma.importedRecordProvenance.findMany({
       where,
@@ -725,6 +834,12 @@ export class InteroperabilityExchangeService {
    * FEATURE 14 — Advisory AI Exchange Explanation
    */
   async generateAiExplanation(user: any, requestId: string, question?: string) {
+    const actorId = user?.id || user?.userId;
+    if (!actorId || !user?.role) {
+      throw new ForbiddenException('Access Denied: Unauthenticated user context');
+    }
+    const normalizedUser = { ...user, id: actorId };
+
     const [imp, exp] = await Promise.all([
       this.prisma.fhirImportRequest.findUnique({ where: { id: requestId }, include: { hospital: true } }),
       this.prisma.fhirExportRequest.findUnique({ where: { id: requestId }, include: { targetOrganization: true } }),
@@ -732,6 +847,44 @@ export class InteroperabilityExchangeService {
 
     const req = imp || exp;
     if (!req) throw new NotFoundException(`Exchange request '${requestId}' not found.`);
+
+    const reqHospitalId = imp ? imp.hospitalId : (exp as any).targetOrganizationId;
+    const reqPatientId = imp ? imp.targetPatientId : (exp as any).patientId;
+
+    if (user.role === UserRole.PATIENT) {
+      const ownPatient = await this.prisma.patient.findUnique({ where: { userId: actorId } });
+      if (!ownPatient) throw new NotFoundException('Patient profile not found.');
+      if (ownPatient.id !== reqPatientId) {
+        await this.caregiversService.authorizeCaregiverAccess(
+          normalizedUser,
+          reqPatientId,
+          CaregiverScope.MEDICAL_RECORDS,
+        );
+      }
+    } else if (user.role === UserRole.CAREGIVER) {
+      await this.caregiversService.authorizeCaregiverAccess(
+        normalizedUser,
+        reqPatientId,
+        CaregiverScope.MEDICAL_RECORDS,
+      );
+    } else if (
+      user.role === UserRole.DOCTOR ||
+      user.role === UserRole.HOSPITAL_STAFF ||
+      user.role === UserRole.HOSPITAL_ADMIN
+    ) {
+      const callerHospitalId = await this.getHospitalIdForUser(normalizedUser);
+      if (reqHospitalId && reqHospitalId !== callerHospitalId) {
+        throw new ForbiddenException('Tenant Isolation: Cannot explain an exchange request from another hospital.');
+      }
+      if (user.role === UserRole.DOCTOR) {
+        const consented = await this.consentService.authorize(normalizedUser, reqPatientId, 'MEDICAL_RECORDS');
+        if (!consented) {
+          throw new ForbiddenException('Doctor does not have active patient consent for this exchange request.');
+        }
+      }
+    } else if (user.role !== 'SYSTEM_ADMIN') {
+      throw new ForbiddenException('Access Denied: Role is not permitted to explain exchange requests.');
+    }
 
     const direction = imp ? 'IMPORT' : 'EXPORT';
     const orgName = imp ? imp.hospital.name : (exp as any).targetOrganization.name;

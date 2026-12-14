@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../lib/api';
 import { VoiceAssistant } from '../../../components/voice/VoiceAssistant';
@@ -27,6 +28,8 @@ import {
 
 export default function CaregiverDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const isAuthorized = user?.role === 'CAREGIVER' || user?.role === 'PATIENT';
   const [patients, setPatients] = useState<any[]>([]);
   const [pendingInvitations, setPendingInvitations] = useState<any[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
@@ -54,10 +57,24 @@ export default function CaregiverDashboard() {
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
-    if (user) {
-      loadCaregiverOverview();
+    if (authLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
     }
-  }, [user]);
+    if (!isAuthorized) {
+      const roleRoutes: Record<string, string> = {
+        PATIENT: '/dashboard/patient',
+        CAREGIVER: '/dashboard/caregiver',
+        DOCTOR: '/dashboard/doctor',
+        HOSPITAL_STAFF: '/dashboard/hospital',
+        HOSPITAL_ADMIN: '/dashboard/hospital',
+      };
+      router.replace(roleRoutes[user.role] || '/login');
+      return;
+    }
+    loadCaregiverOverview();
+  }, [authLoading, user, isAuthorized, router]);
 
   const loadCaregiverOverview = async () => {
     try {
@@ -99,6 +116,13 @@ export default function CaregiverDashboard() {
   };
 
   const fetchAuthorizedResources = async (patientId: string, scopes: string[]) => {
+    setAppointments([]);
+    setPrescriptions([]);
+    setRecords([]);
+    setDocuments([]);
+    setReferrals([]);
+    setInsurance([]);
+    setEmergencyInfo(null);
     try {
       if (scopes.includes('APPOINTMENTS')) {
         const appts = await apiRequest(`/v1/caregiver/patients/${patientId}/appointments`);
@@ -129,18 +153,7 @@ export default function CaregiverDashboard() {
         setEmergencyInfo(emg || null);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch authorized patient details.');
-    }
-  };
-
-  const handleAcceptInvitation = async (invitationId: string) => {
-    try {
-      setError('');
-      await apiRequest(`/v1/caregivers/invitations/${invitationId}/accept`, { method: 'POST' });
-      setSuccess('Caregiver invitation accepted! Access is now active.');
-      loadCaregiverOverview();
-    } catch (err: any) {
-      setError(err.message || 'Failed to accept invitation.');
+      setError(err.message || 'Caregiver authorization expired or revoked.');
     }
   };
 
@@ -189,7 +202,7 @@ export default function CaregiverDashboard() {
     }
   };
 
-  if (authLoading || loading) {
+  if (authLoading || !user || !isAuthorized || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="flex items-center space-x-3 text-emerald-800 font-medium">
@@ -207,16 +220,16 @@ export default function CaregiverDashboard() {
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       {/* Header Banner */}
-      <section className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 text-white py-8 border-b border-emerald-700 shadow-md">
+      <section className="bg-white border-b border-slate-200 py-6 sm:py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-700/60 border border-emerald-500/50 text-xs font-semibold tracking-wide text-emerald-100 mb-2">
-                <Users className="w-4 h-4 text-emerald-300" />
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 mb-2">
+                <Users className="w-3.5 h-3.5 text-emerald-700" />
                 <span>Delegated Caregiver Access Portal</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Caregiver & Family Support</h1>
-              <p className="text-xs text-emerald-200 mt-1">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Caregiver &amp; Family Support</h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
                 Access authorized health information strictly delegated by the patient under patient-controlled consent.
               </p>
             </div>
@@ -248,10 +261,10 @@ export default function CaregiverDashboard() {
 
         {/* Pending Caregiver Invitations Alert */}
         {pendingInvitations.length > 0 && (
-          <div className="p-5 bg-amber-50 rounded-2xl border-2 border-amber-300 shadow-md space-y-3">
+          <div className="p-5 bg-amber-50 rounded-xl border border-amber-200 space-y-3">
             <div className="flex items-start space-x-3">
-              <div className="p-2 rounded-xl bg-amber-500 text-white shrink-0">
-                <ShieldAlert className="w-5 h-5 animate-pulse" />
+              <div className="p-2 rounded-lg bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="font-bold text-amber-900 text-sm">
@@ -275,12 +288,9 @@ export default function CaregiverDashboard() {
                     </p>
                   </div>
                   <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      onClick={() => handleAcceptInvitation(inv.id)}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-sm"
-                    >
-                      Accept Invitation
-                    </button>
+                    <span className="text-[11px] font-medium text-amber-900 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+                      Open the activation link in your invitation email to accept
+                    </span>
                     <button
                       onClick={() => handleDeclineInvitation(inv.id)}
                       className="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-semibold transition-all"
@@ -381,62 +391,79 @@ export default function CaregiverDashboard() {
                   <div className="flex items-center space-x-2 border-b border-slate-200 pb-2 overflow-x-auto">
                     <button
                       onClick={() => setActiveSubTab('APPOINTMENTS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'APPOINTMENTS' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'APPOINTMENTS' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>Appointments {!isScopeGranted('APPOINTMENTS') && '🔒'}</span>
+                      <span>Appointments</span>
+                      {!isScopeGranted('APPOINTMENTS') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
 
                     <button
                       onClick={() => setActiveSubTab('PRESCRIPTIONS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'PRESCRIPTIONS' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'PRESCRIPTIONS' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <Pill className="w-3.5 h-3.5" />
-                      <span>Prescriptions {!isScopeGranted('PRESCRIPTIONS') && '🔒'}</span>
+                      <span>Prescriptions</span>
+                      {!isScopeGranted('PRESCRIPTIONS') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
 
                     <button
                       onClick={() => setActiveSubTab('MEDICAL_RECORDS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'MEDICAL_RECORDS' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'MEDICAL_RECORDS' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      <span>Medical Records {!isScopeGranted('MEDICAL_RECORDS') && '🔒'}</span>
+                      <span>Medical Records</span>
+                      {!isScopeGranted('MEDICAL_RECORDS') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
 
                     <button
                       onClick={() => setActiveSubTab('DOCUMENTS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'DOCUMENTS' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'DOCUMENTS' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      <FileText className="w-3.5 h-3.5 text-teal-500" />
-                      <span>Documents {!isScopeGranted('DOCUMENTS') && '🔒'}</span>
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Documents</span>
+                      {!isScopeGranted('DOCUMENTS') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
 
                     <button
                       onClick={() => setActiveSubTab('REFERRALS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'REFERRALS' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'REFERRALS' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5" />
-                      <span>Referrals {!isScopeGranted('REFERRALS') && '🔒'}</span>
+                      <span>Referrals</span>
+                      {!isScopeGranted('REFERRALS') && <Lock className="w-3 h-3 opacity-70" />}
+                    </button>
+
+                    <button
+                      onClick={() => setActiveSubTab('INSURANCE')}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'INSURANCE' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Insurance</span>
+                      {!isScopeGranted('INSURANCE') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
 
                     <button
                       onClick={() => setActiveSubTab('EMERGENCY')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
-                        activeSubTab === 'EMERGENCY' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
+                        activeSubTab === 'EMERGENCY' ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      <Activity className="w-3.5 h-3.5 text-rose-500" />
-                      <span>Emergency Profile {!isScopeGranted('EMERGENCY_INFORMATION') && '🔒'}</span>
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>Emergency Profile</span>
+                      {!isScopeGranted('EMERGENCY_INFORMATION') && <Lock className="w-3 h-3 opacity-70" />}
                     </button>
                   </div>
 
@@ -608,6 +635,36 @@ export default function CaregiverDashboard() {
                                 </span>
                                 <p className="text-slate-600">Reason: {ref.clinicalReason}</p>
                                 <p className="text-[11px] text-slate-500">Status: {ref.status}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  {/* INSURANCE */}
+                  {activeSubTab === 'INSURANCE' && (
+                    !isScopeGranted('INSURANCE') ? (
+                      <RestrictedScopeNotice scope="INSURANCE" />
+                    ) : (
+                      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                        <h3 className="font-bold text-slate-900 text-base">Authorized Insurance Documents ({insurance.length})</h3>
+                        {insurance.length === 0 ? (
+                          <p className="text-xs text-slate-500">No insurance records available.</p>
+                        ) : (
+                          <div className="space-y-3">
+                            {insurance.map((ins) => (
+                              <div key={ins.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                                <div>
+                                  <span className="font-bold text-slate-900 text-sm block">{ins.title}</span>
+                                  <p className="text-slate-500 text-[11px]">
+                                    Category: {ins.category} • Uploaded {new Date(ins.createdAt).toLocaleDateString()}
+                                  </p>
+                                </div>
+                                <span className="px-3 py-1 rounded-lg bg-slate-200 text-slate-700 font-mono text-[11px]">
+                                  {ins.fileName}
+                                </span>
                               </div>
                             ))}
                           </div>

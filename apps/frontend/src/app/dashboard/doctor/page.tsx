@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../lib/api';
 import {
@@ -34,6 +35,8 @@ import { DoctorClinicalWorkspacePanel } from '../../../components/DoctorClinical
 
 export default function DoctorDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const isAuthorized = user?.role === 'DOCTOR';
   const [doctorData, setDoctorData] = useState<any>(null);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [medicalRecords, setMedicalRecords] = useState<any[]>([]);
@@ -94,10 +97,24 @@ export default function DoctorDashboard() {
   ]);
 
   useEffect(() => {
-    if (user && user.role === 'DOCTOR') {
-      loadDoctorData();
+    if (authLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
     }
-  }, [user]);
+    if (!isAuthorized) {
+      const roleRoutes: Record<string, string> = {
+        PATIENT: '/dashboard/patient',
+        CAREGIVER: '/dashboard/caregiver',
+        DOCTOR: '/dashboard/doctor',
+        HOSPITAL_STAFF: '/dashboard/hospital',
+        HOSPITAL_ADMIN: '/dashboard/hospital',
+      };
+      router.replace(roleRoutes[user.role] || '/login');
+      return;
+    }
+    loadDoctorData();
+  }, [authLoading, user, isAuthorized, router]);
 
   const loadDoctorData = async () => {
     try {
@@ -266,7 +283,7 @@ export default function DoctorDashboard() {
       });
 
       setEmergencyResult(result);
-      setSuccess('🚨 Emergency access authorized! High-priority audit log registered.');
+      setSuccess('Emergency access authorized. High-priority audit log registered.');
       loadDoctorData();
     } catch (err: any) {
       setError(err.message || 'Emergency override failed');
@@ -356,7 +373,7 @@ export default function DoctorDashboard() {
     }
   };
 
-  if (authLoading || loading) {
+  if (authLoading || !user || !isAuthorized || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-3">
@@ -370,28 +387,28 @@ export default function DoctorDashboard() {
   return (
     <div className="min-h-screen pb-16 bg-slate-50">
       {/* Banner */}
-      <section className="bg-gradient-to-r from-slate-900 to-slate-800 text-white py-10 px-4 sm:px-6 lg:px-8 shadow-sm">
+      <section className="bg-white border-b border-slate-200 py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center space-x-2 text-emerald-400 text-xs font-semibold mb-1">
-              <Stethoscope className="w-4 h-4" />
-              <span>Clinical Consultation & Interoperability Portal</span>
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium mb-2">
+              <Stethoscope className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Clinical Consultation &amp; Interoperability Portal</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               Welcome, Dr. {doctorData?.user?.email?.split('@')[0]}
             </h1>
-            <p className="text-slate-300 text-sm mt-1">
-              {doctorData?.specialization} • Department of {doctorData?.department}
+            <p className="text-slate-600 text-xs sm:text-sm mt-1">
+              {doctorData?.specialization} &bull; Department of {doctorData?.department}
             </p>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10 text-xs space-y-1 text-slate-200">
-            <div className="font-bold text-white flex items-center space-x-2">
-              <Building2 className="w-4 h-4 text-emerald-400" />
+          <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 text-xs space-y-1 text-slate-700">
+            <div className="font-semibold text-slate-900 flex items-center space-x-2">
+              <Building2 className="w-4 h-4 text-emerald-700" />
               <span>{doctorData?.hospital?.name || 'Central City Hospital'}</span>
             </div>
             <p>License: {doctorData?.licenseNumber}</p>
-            <p className="text-emerald-400 font-medium">Status: Authorized Clinician</p>
+            <p className="text-emerald-800 font-medium">Status: Authorized Clinician</p>
           </div>
         </div>
       </section>
@@ -426,28 +443,27 @@ export default function DoctorDashboard() {
                 setError('No assigned patients found to generate AI Overview');
               }
             }}
-            className="p-5 bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-2xl shadow hover:opacity-95 transition-all text-left flex flex-col justify-between border border-emerald-700/50"
+            className="p-5 bg-emerald-50/70 border border-emerald-200 text-slate-900 rounded-xl hover:bg-emerald-50 transition-colors text-left flex flex-col justify-between"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center mb-3">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+            <div className="w-10 h-10 rounded-lg bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center mb-3">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm">AI Patient Overview</h3>
-              <p className="text-[11px] text-emerald-200 mt-0.5">Consent-bounded summary</p>
+              <h3 className="font-semibold text-sm text-slate-900">AI Patient Overview</h3>
+              <p className="text-[11px] text-slate-600 mt-0.5">Consent-bounded summary</p>
             </div>
           </button>
 
           <button
             onClick={() => setModalOpen('CREATE_REFERRAL')}
-            className="p-5 bg-emerald-800 text-white rounded-2xl shadow hover:bg-emerald-900 transition-all text-left flex flex-col justify-between"
+            className="p-5 bg-white border border-slate-200 text-slate-900 rounded-xl hover:border-emerald-300 transition-colors text-left flex flex-col justify-between"
           >
-
-            <div className="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mb-3">
               <ArrowRightLeft className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm">Create Referral</h3>
-              <p className="text-[11px] text-emerald-100 mt-0.5">Inter-hospital patient transfer</p>
+              <h3 className="font-semibold text-sm text-slate-900">Create Referral</h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">Inter-hospital patient transfer</p>
             </div>
           </button>
 
@@ -456,14 +472,14 @@ export default function DoctorDashboard() {
               setEmergencyResult(null);
               setModalOpen('EMERGENCY_OVERRIDE');
             }}
-            className="p-5 bg-gradient-to-r from-rose-700 to-rose-900 text-white rounded-2xl shadow hover:opacity-95 transition-all text-left flex flex-col justify-between border border-rose-600"
+            className="p-5 bg-rose-50/70 border border-rose-200 text-slate-900 rounded-xl hover:bg-rose-50 transition-colors text-left flex flex-col justify-between"
           >
-            <div className="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center mb-3">
-              <ShieldAlert className="w-5 h-5 animate-pulse" />
+            <div className="w-10 h-10 rounded-lg bg-white border border-rose-200 text-rose-700 flex items-center justify-center mb-3">
+              <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm">🚨 EMERGENCY ACCESS</h3>
-              <p className="text-[11px] text-rose-100 mt-0.5">Clinical emergency override</p>
+              <h3 className="font-semibold text-sm text-rose-900">Emergency Access</h3>
+              <p className="text-[11px] text-rose-700 mt-0.5">Clinical emergency override</p>
             </div>
           </button>
 
@@ -888,14 +904,14 @@ export default function DoctorDashboard() {
           <div className="bg-white rounded-2xl border border-rose-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-rose-100 pb-3">
               <h3 className="font-bold text-rose-900 text-base flex items-center space-x-2">
-                <ShieldAlert className="w-5 h-5 text-rose-600 animate-pulse" />
-                <span>🚨 Emergency Access Override</span>
+                <ShieldAlert className="w-5 h-5 text-rose-600" />
+                <span>Emergency Access Override</span>
               </h3>
               <button onClick={() => setModalOpen(null)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
 
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-1">
-              <p className="font-bold">⚠️ Warning: Controlled Clinical Emergency Override</p>
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 space-y-1">
+              <p className="font-semibold">Warning: Controlled Clinical Emergency Override</p>
               <p>
                 This action will bypass normal consent to retrieve essential emergency information only (Allergies, Conditions, Medications, Contact). A high-priority audit log & patient notification will be generated immediately.
               </p>

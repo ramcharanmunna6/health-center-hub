@@ -9,7 +9,18 @@ import { JwtService, JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuditService } from '../audit/audit.service';
 import { UserRole } from '../common/enums/user-role.enum';
-import { ConflictException, Controller, Get, INestApplication, UseGuards, Request } from '@nestjs/common';
+import { resolveJwtSecret } from '../common/env/environment.util';
+import {
+  BadRequestException,
+  ConflictException,
+  Controller,
+  Get,
+  INestApplication,
+  InternalServerErrorException,
+  UseGuards,
+  Request,
+  ValidationPipe,
+} from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import * as cookieParser from 'cookie-parser';
 import * as http from 'http';
@@ -34,15 +45,113 @@ describe('AuthService, AuthController & HttpOnly Cookie Authentication', () => {
   let app: INestApplication;
   let baseUrl: string;
 
+  let usersStore: any[];
+  let patientsStore: any[];
+  let doctorsStore: any[];
+  let staffStore: any[];
+  let hospitalsStore: any[];
+
   beforeEach(async () => {
-    prismaService = {
+    usersStore = [];
+    patientsStore = [];
+    doctorsStore = [];
+    staffStore = [];
+    hospitalsStore = [{ id: 'hosp-1', name: 'Central General Hospital', status: 'ACTIVE' }];
+
+    const createTxModels = (stores: {
+      users: any[];
+      patients: any[];
+      doctors: any[];
+      staff: any[];
+      hospitals: any[];
+    }) => ({
       user: {
-        findUnique: jest.fn(),
-        create: jest.fn(),
+        findUnique: jest.fn(({ where }) =>
+          Promise.resolve(
+            stores.users.find((u) => (where.email ? u.email === where.email : u.id === where.id)) || null,
+          ),
+        ),
+        create: jest.fn(({ data }) => {
+          const rec = { id: `user-${stores.users.length + 1}`, ...data };
+          stores.users.push(rec);
+          return Promise.resolve(rec);
+        }),
       },
       patient: {
-        create: jest.fn(),
+        create: jest.fn(({ data }) => {
+          const rec = { id: `pat-${stores.patients.length + 1}`, ...data };
+          stores.patients.push(rec);
+          return Promise.resolve(rec);
+        }),
       },
+      doctor: {
+        create: jest.fn(({ data }) => {
+          const rec = { id: `doc-${stores.doctors.length + 1}`, ...data };
+          stores.doctors.push(rec);
+          return Promise.resolve(rec);
+        }),
+      },
+      hospitalStaff: {
+        create: jest.fn(({ data }) => {
+          const rec = { id: `staff-${stores.staff.length + 1}`, ...data };
+          stores.staff.push(rec);
+          return Promise.resolve(rec);
+        }),
+      },
+      hospital: {
+        findUnique: jest.fn(({ where }) =>
+          Promise.resolve(stores.hospitals.find((h) => h.id === where.id) || null),
+        ),
+      },
+    });
+
+    const baseModels = createTxModels({
+      users: usersStore,
+      patients: patientsStore,
+      doctors: doctorsStore,
+      staff: staffStore,
+      hospitals: hospitalsStore,
+    });
+
+    prismaService = {
+      ...baseModels,
+      $transaction: jest.fn(async (cb: (tx: any) => Promise<any>) => {
+        const snapshot = {
+          users: [...usersStore],
+          patients: [...patientsStore],
+          doctors: [...doctorsStore],
+          staff: [...staffStore],
+          hospitals: [...hospitalsStore],
+        };
+        const tx = {
+          user: {
+            findUnique: jest.fn((arg: any) => baseModels.user.findUnique(arg)),
+            create: jest.fn((arg: any) => baseModels.user.create(arg)),
+          },
+          patient: {
+            create: jest.fn((arg: any) => baseModels.patient.create(arg)),
+          },
+          doctor: {
+            create: jest.fn((arg: any) => baseModels.doctor.create(arg)),
+          },
+          hospitalStaff: {
+            create: jest.fn((arg: any) => baseModels.hospitalStaff.create(arg)),
+          },
+          hospital: {
+            findUnique: jest.fn((arg: any) => baseModels.hospital.findUnique(arg)),
+          },
+        };
+        try {
+          return await cb(tx);
+        } catch (err) {
+          // Simulate PostgreSQL ACID transaction rollback on error
+          usersStore.splice(0, usersStore.length, ...snapshot.users);
+          patientsStore.splice(0, patientsStore.length, ...snapshot.patients);
+          doctorsStore.splice(0, doctorsStore.length, ...snapshot.doctors);
+          staffStore.splice(0, staffStore.length, ...snapshot.staff);
+          throw err;
+        }
+      }),
     };
 
     auditService = {
@@ -52,9 +161,11 @@ describe('AuthService, AuthController & HttpOnly Cookie Authentication', () => {
     const module: TestingModule = await Test.createTestingModule({
       imports: [
         PassportModule.register({ defaultStrategy: 'jwt' }),
-        JwtModule.register({
-          secret: process.env.JWT_SECRET || 'dev-secret-key-health-center-hub-2026',
-          signOptions: { expiresIn: '1d' },
+        JwtModule.registerAsync({
+          useFactory: () => ({
+            secret: resolveJwtSecret(),
+            signOptions: { expiresIn: '1d' },
+          }),
         }),
       ],
       controllers: [AuthController, TestProtectedController],
@@ -72,6 +183,7 @@ describe('AuthService, AuthController & HttpOnly Cookie Authentication', () => {
 
     app = module.createNestApplication();
     app.use(cookieParser());
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.listen(0);
     const address = app.getHttpServer().address();
     baseUrl = `http://127.0.0.1:${address.port}`;
@@ -240,5 +352,242 @@ describe('AuthService, AuthController & HttpOnly Cookie Authentication', () => {
     expect(authCtxTsx).not.toContain('localStorage');
     expect(authCtxTsx).not.toContain('accessToken');
     expect(authCtxTsx).toContain("apiRequest('/v1/auth/logout'");
+  });
+
+  describe('Phase 7.1B — Atomic Registration Transaction & Validation Tests', () => {
+    it('1. Registers PATIENT atomically inside $transaction with hashed password and patient profile', async () => {
+      const res = await authService.register({
+        email: '  Patient.One@Test.Demo  ',
+        password: 'StrongPassword123!',
+        role: UserRole.PATIENT,
+        fullName: 'Alice Patient',
+        phone: '+15550001111',
+      });
+
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(res.message).toBe('Registration successful');
+      expect(res.user).toEqual({
+        id: expect.any(String),
+        email: 'patient.one@test.demo',
+        role: UserRole.PATIENT,
+      });
+      expect(usersStore).toHaveLength(1);
+      expect(patientsStore).toHaveLength(1);
+      expect(patientsStore[0].userId).toBe(usersStore[0].id);
+      expect(await bcrypt.compare('StrongPassword123!', usersStore[0].passwordHash)).toBe(true);
+      expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_REGISTERED' }));
+    }, 15000);
+
+    it('2. Registers DOCTOR atomically when valid active hospitalId exists', async () => {
+      const res = await authService.register({
+        email: 'doctor.one@test.demo',
+        password: 'StrongPassword123!',
+        role: UserRole.DOCTOR,
+        hospitalId: 'hosp-1',
+        specialization: 'Cardiology',
+        licenseNumber: 'MD-99123',
+        department: 'Cardiology',
+      });
+
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(res.user.role).toBe(UserRole.DOCTOR);
+      expect(usersStore).toHaveLength(1);
+      expect(doctorsStore).toHaveLength(1);
+      expect(doctorsStore[0]).toEqual(
+        expect.objectContaining({
+          userId: usersStore[0].id,
+          hospitalId: 'hosp-1',
+          specialization: 'Cardiology',
+          licenseNumber: 'MD-99123',
+        }),
+      );
+    }, 15000);
+
+    it('3. Registers HOSPITAL_STAFF atomically when valid active hospitalId exists', async () => {
+      const res = await authService.register({
+        email: 'staff.one@test.demo',
+        password: 'StrongPassword123!',
+        role: UserRole.HOSPITAL_STAFF,
+        hospitalId: 'hosp-1',
+        department: 'Front Desk',
+        roleTitle: 'Intake Coordinator',
+      });
+
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(res.user.role).toBe(UserRole.HOSPITAL_STAFF);
+      expect(usersStore).toHaveLength(1);
+      expect(staffStore).toHaveLength(1);
+      expect(staffStore[0]).toEqual(
+        expect.objectContaining({
+          userId: usersStore[0].id,
+          hospitalId: 'hosp-1',
+          department: 'Front Desk',
+          roleTitle: 'Intake Coordinator',
+        }),
+      );
+    }, 15000);
+
+    it('4. Rejects DOCTOR and HOSPITAL_STAFF registration with missing hospitalId before any user insert', async () => {
+      await expect(
+        authService.register({
+          email: 'doc.nohospital@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.DOCTOR,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        authService.register({
+          email: 'staff.blankhosp@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.HOSPITAL_STAFF,
+          hospitalId: '   ',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(prismaService.user.create).not.toHaveBeenCalled();
+      expect(usersStore).toHaveLength(0);
+    });
+
+    it('5. Rejects registration when hospitalId does not exist or hospital is inactive without creating user', async () => {
+      await expect(
+        authService.register({
+          email: 'doc.badhosp@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.DOCTOR,
+          hospitalId: 'hosp-nonexistent',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      hospitalsStore.push({ id: 'hosp-suspended', name: 'Suspended Hospital', status: 'SUSPENDED' });
+      await expect(
+        authService.register({
+          email: 'staff.suspended@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.HOSPITAL_STAFF,
+          hospitalId: 'hosp-suspended',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(usersStore).toHaveLength(0);
+      expect(doctorsStore).toHaveLength(0);
+      expect(staffStore).toHaveLength(0);
+    });
+
+    it('6. Rolls back user creation completely if profile creation fails mid-transaction', async () => {
+      prismaService.doctor.create.mockRejectedValueOnce(new Error('DB constraint failure on doctor profile'));
+
+      await expect(
+        authService.register({
+          email: 'doc.rollback@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.DOCTOR,
+          hospitalId: 'hosp-1',
+        }),
+      ).rejects.toThrow('DB constraint failure on doctor profile');
+
+      // Transaction attempted user insert inside tx, then rolled back zero orphaned user rows
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(prismaService.user.create).toHaveBeenCalledTimes(1);
+      expect(usersStore).toHaveLength(0);
+      expect(doctorsStore).toHaveLength(0);
+      expect(auditService.log).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_REGISTERED' }));
+
+      // Same for patient profile creation failure
+      prismaService.patient.create.mockRejectedValueOnce(new Error('Patient insert failed'));
+      await expect(
+        authService.register({
+          email: 'pat.rollback@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.PATIENT,
+        }),
+      ).rejects.toThrow('Patient insert failed');
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(2);
+      expect(prismaService.user.create).toHaveBeenCalledTimes(2);
+      expect(usersStore).toHaveLength(0);
+      expect(patientsStore).toHaveLength(0);
+    }, 15000);
+
+    it('7. Explicitly rejects direct CAREGIVER self-registration in service and HTTP ValidationPipe (invitation workflow required)', async () => {
+      await expect(
+        authService.register({
+          email: 'caregiver.self@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.CAREGIVER,
+          fullName: 'Unauthorized Self Reg',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(usersStore).toHaveLength(0);
+
+      const httpRes = await fetch(`${baseUrl}/v1/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'caregiver.http@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.CAREGIVER,
+        }),
+      });
+      expect(httpRes.status).toBe(400);
+      expect(usersStore).toHaveLength(0);
+    });
+
+    it('8. Rejects duplicate email on initial check and handles P2002 race inside transaction', async () => {
+      await authService.register({
+        email: 'dup@test.demo',
+        password: 'StrongPassword123!',
+        role: UserRole.PATIENT,
+      });
+
+      await expect(
+        authService.register({
+          email: 'DUP@Test.Demo',
+          password: 'StrongPassword123!',
+          role: UserRole.PATIENT,
+        }),
+      ).rejects.toThrow(ConflictException);
+
+      // Simulate concurrent insert P2002 race inside transaction
+      const p2002 = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+      prismaService.user.create.mockRejectedValueOnce(p2002);
+      await expect(
+        authService.register({
+          email: 'race@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.PATIENT,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(usersStore).toHaveLength(1);
+    }, 15000);
+
+    it('9. Fails safely without creating User or role profile when Prisma $transaction is unavailable', async () => {
+      delete prismaService.$transaction;
+
+      await expect(
+        authService.register({
+          email: 'notx.patient@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.PATIENT,
+        }),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      prismaService.$transaction = 'not-a-function';
+      await expect(
+        authService.register({
+          email: 'notx.doctor@test.demo',
+          password: 'StrongPassword123!',
+          role: UserRole.DOCTOR,
+          hospitalId: 'hosp-1',
+        }),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      expect(prismaService.user.create).not.toHaveBeenCalled();
+      expect(prismaService.patient.create).not.toHaveBeenCalled();
+      expect(prismaService.doctor.create).not.toHaveBeenCalled();
+      expect(usersStore).toHaveLength(0);
+      expect(patientsStore).toHaveLength(0);
+      expect(doctorsStore).toHaveLength(0);
+      expect(auditService.log).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_REGISTERED' }));
+    });
   });
 });

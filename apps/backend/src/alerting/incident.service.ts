@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, UnauthorizedException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MetricsService } from '../common/observability/metrics.service';
@@ -67,10 +67,22 @@ export class IncidentService {
     return { incident, isNew: true };
   }
 
+  private assertAuthenticatedUser(user: { id?: string; role?: string; hospitalId?: string }) {
+    if (!user || typeof user.id !== 'string' || !user.id.trim() || typeof user.role !== 'string' || !user.role.trim()) {
+      throw new UnauthorizedException('Authenticated user identity is required.');
+    }
+  }
+
+  private isHospitalScopedRole(role: string): boolean {
+    return role === UserRole.HOSPITAL_STAFF || role === UserRole.HOSPITAL_ADMIN || role === UserRole.DOCTOR;
+  }
+
   /**
    * Get list of incidents with tenant isolation and role checks
    */
   async getIncidents(user: { id: string; role: string; hospitalId?: string }, hospitalIdQuery?: string) {
+    this.assertAuthenticatedUser(user);
+
     // Patients and Caregivers cannot access operational incidents
     if (user.role === UserRole.PATIENT || user.role === UserRole.CAREGIVER) {
       await this.auditService.log({
@@ -85,11 +97,14 @@ export class IncidentService {
 
     this.verifyUserRole(user.role);
 
-    // Enforce Tenant Isolation for Hospital Staff / Admin
+    // Enforce Tenant Isolation for Hospital Staff, Hospital Admin, and Doctor
     let targetHospitalId: string | undefined = undefined;
 
-    if (user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) {
-      if (hospitalIdQuery && user.hospitalId && hospitalIdQuery !== user.hospitalId) {
+    if (this.isHospitalScopedRole(user.role)) {
+      if (!user.hospitalId) {
+        throw new ForbiddenException('Hospital ownership context missing for operational incident access.');
+      }
+      if (hospitalIdQuery && hospitalIdQuery !== user.hospitalId) {
         await this.auditService.log({
           actorId: user.id,
           role: user.role,
@@ -115,13 +130,14 @@ export class IncidentService {
    * Get single incident by ID with tenant isolation
    */
   async getIncidentById(id: string, user: { id: string; role: string; hospitalId?: string }) {
+    this.assertAuthenticatedUser(user);
     this.verifyUserRole(user.role);
 
     const incident = await this.prisma.incident.findUnique({ where: { id } });
     if (!incident) throw new NotFoundException(`Incident ${id} not found.`);
 
-    if (user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) {
-      if (incident.hospitalId && incident.hospitalId !== user.hospitalId) {
+    if (this.isHospitalScopedRole(user.role)) {
+      if (!user.hospitalId || !incident.hospitalId || incident.hospitalId !== user.hospitalId) {
         await this.auditService.log({
           actorId: user.id,
           role: user.role,

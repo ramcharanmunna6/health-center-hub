@@ -49,7 +49,7 @@ export class GovernanceDisasterRecoveryService {
       recoveryTestStatus: 'NOT_VERIFIED', // Evidence of physical restore test not formally executed in production
       rpoStatus: '24 Hours (Engineering Target) / NOT_FORMALLY_APPROVED',
       rtoStatus: '4 Hours (Engineering Target) / NOT_FORMALLY_APPROVED',
-      drRunbookPath: 'docs/m48-disaster-recovery.md',
+      drRunbookPath: 'M48 Disaster Recovery Runbook',
       m25GateBaseline: '5/5 NOT_VERIFIED | GATES_INCOMPLETE | LEVEL_0 BLOCKED',
       disclaimer:
         '[M48 DISASTER RECOVERY] Operational DR & backup capabilities accurately represented. Automated PITR and physical restore tests remain NOT_VERIFIED until formal DBA sign-off.',

@@ -1,34 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Shield, Lock, Mail, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-export default function LoginPage() {
+const ALLOWED_POST_LOGIN_REDIRECTS = new Set(['/caregiver/activate']);
+
+function resolveSafeRedirect(rawRedirect: string | null): string | null {
+  if (!rawRedirect) return null;
+  const trimmed = rawRedirect.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  return ALLOWED_POST_LOGIN_REDIRECTS.has(trimmed) ? trimmed : null;
+}
+
+function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const { login } = useAuth();
   const router = useRouter();
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-
-    try {
-      const user = await login(email, password);
-      redirectByRole(user.role);
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const searchParams = useSearchParams();
 
   const redirectByRole = (role: string) => {
     switch (role) {
@@ -50,67 +46,108 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('DemoPassword123!');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (!email.trim() || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const user = await login(email.trim(), password);
+      const safeReturnPath = resolveSafeRedirect(searchParams?.get('redirect') || null);
+      if (safeReturnPath) {
+        router.push(safeReturnPath);
+      } else {
+        redirectByRole(user.role);
+      }
+    } catch (err: any) {
+      setError(err.message || 'Authentication failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
+    <div className="min-h-[calc(100vh-7rem)] bg-slate-50 flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto mb-3">
-            <Lock className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto">
+            <Lock className="w-5 h-5" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Sign In to Health Center Hub</h1>
-          <p className="text-xs text-slate-500">Access your secure patient, clinical, or administrative portal</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Sign In to Health Center Hub</h1>
+          <p className="text-xs text-slate-500">
+            Access your patient, doctor, caregiver, or hospital staff portal
+          </p>
         </div>
 
         {error && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start space-x-3 text-xs text-rose-700">
-            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+          <div
+            role="alert"
+            className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 flex items-start space-x-2.5 text-xs text-rose-700"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email Address</label>
+            <label htmlFor="login-email" className="hc-label">
+              Email Address
+            </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
+                id="login-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-transparent transition-all"
+                className="hc-input pl-10 text-[#000000] placeholder:text-[#6B7280]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+            <label htmlFor="login-password" className="hc-label">
+              Password
+            </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
-                type="password"
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-transparent transition-all"
+                placeholder="Enter your password"
+                className="hc-input pl-10 pr-10 text-[#000000] placeholder:text-[#6B7280]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-2 p-1 text-slate-400 hover:text-slate-600 rounded"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-emerald-700 text-white font-semibold text-sm hover:bg-emerald-800 transition-all shadow-md shadow-emerald-700/20 disabled:opacity-50 flex items-center justify-center space-x-2"
+            className="hc-btn-primary w-full py-2.5"
           >
             {loading ? (
-              <span>Authenticating...</span>
+              <span>Signing in...</span>
             ) : (
               <>
                 <span>Sign In</span>
@@ -120,43 +157,27 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Demo Fill Quick Buttons */}
-        <div className="pt-4 border-t border-slate-100">
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider text-center mb-2.5">
-            Quick Fill Demo Accounts
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('patient@healthcenterhub.demo')}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-medium border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              Patient
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('dr.smith@healthcenterhub.demo')}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-medium border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              Doctor
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin@healthcenterhub.demo')}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-medium border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              Admin
-            </button>
-          </div>
-        </div>
-
-        <div className="text-center text-xs text-slate-500 pt-2">
+        <div className="text-center text-xs text-slate-600 pt-2 border-t border-slate-100">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="font-semibold text-emerald-700 hover:underline">
-            Register as Patient or Doctor
+          <Link href="/register" className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline">
+            Create an account
           </Link>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[calc(100vh-7rem)] bg-slate-50 flex items-center justify-center px-4 py-12 text-xs text-slate-500">
+          Loading sign-in form...
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }

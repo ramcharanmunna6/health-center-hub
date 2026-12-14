@@ -7,6 +7,14 @@ import { TimelineEvent, TimelineEventType, TimelineFilterQuery } from './timelin
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
 import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import {
+  authorizeDelegatedCaregiverAccess,
+  validateCaregiverAccessRecord,
+} from '../common/auth/caregiver-authorization.util';
+import {
+  parseConsentScopes,
+  validateDoctorConsentRecord,
+} from '../common/auth/doctor-consent.util';
 
 @Injectable()
 export class TimelineService {
@@ -27,11 +35,12 @@ export class TimelineService {
     // 1. Resolve Target Patient ID & Role Authorization
     if (user.role === UserRole.PATIENT) {
       const patient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
-      if (!patient) throw new NotFoundException('Patient profile not found');
-      if (query.patientId && query.patientId !== patient.id) {
-        throw new ForbiddenException('Patient Security Violation: Cannot view another patient timeline');
+      if (!query.patientId) {
+        if (!patient) throw new NotFoundException('Patient profile not found');
+        targetPatientId = patient.id;
+      } else {
+        targetPatientId = query.patientId;
       }
-      targetPatientId = patient.id;
     } else {
       if (!query.patientId) {
         throw new ForbiddenException('Target patientId is required for clinical personnel or caregivers');
@@ -41,6 +50,10 @@ export class TimelineService {
 
     // 2. Resolve Authorized Scopes per Role
     const authorizedScopes = await this.resolveAuthorizedScopes(user, targetPatientId);
+    const isCaregiverContext =
+      user.role === UserRole.CAREGIVER ||
+      (user.role === UserRole.PATIENT &&
+        (await this.prisma.patient.findUnique({ where: { userId: user.id } }))?.id !== targetPatientId);
 
     // 3. Aggregate Authorized Healthcare Source Records
     const events: TimelineEvent[] = [];
@@ -129,7 +142,12 @@ export class TimelineService {
     }
 
     // --- D. Documents (Health Locker) ---
-    if (authorizedScopes.includes(ConsentScope.DOCUMENTS) || authorizedScopes.includes(CaregiverScope.DOCUMENTS)) {
+    if (
+      authorizedScopes.includes(ConsentScope.DOCUMENTS) ||
+      authorizedScopes.includes(CaregiverScope.DOCUMENTS) ||
+      authorizedScopes.includes(CaregiverScope.LAB_REPORTS) ||
+      authorizedScopes.includes(CaregiverScope.INSURANCE)
+    ) {
       const documents = await this.prisma.document.findMany({
         where: { patientId: targetPatientId },
         include: { hospital: true },
@@ -137,6 +155,14 @@ export class TimelineService {
       });
 
       documents.forEach((doc) => {
+        if (isCaregiverContext) {
+          const cat = (doc.category || '').toUpperCase();
+          const docAllowed =
+            authorizedScopes.includes(CaregiverScope.DOCUMENTS) ||
+            (cat === 'LAB_REPORT' && authorizedScopes.includes(CaregiverScope.LAB_REPORTS)) ||
+            (cat === 'INSURANCE' && authorizedScopes.includes(CaregiverScope.INSURANCE));
+          if (!docAllowed) return;
+        }
         const isLab = doc.category === 'LAB_REPORT';
         events.push({
           id: `timeline-doc-${doc.id}`,
@@ -156,7 +182,11 @@ export class TimelineService {
     }
 
     // --- E. Referrals ---
-    if (authorizedScopes.includes(ConsentScope.PROFILE) || authorizedScopes.includes(CaregiverScope.REFERRALS)) {
+    if (
+      isCaregiverContext
+        ? authorizedScopes.includes(CaregiverScope.REFERRALS)
+        : authorizedScopes.includes(ConsentScope.PROFILE) || authorizedScopes.includes(CaregiverScope.REFERRALS)
+    ) {
       const referrals = await this.prisma.referral.findMany({
         where: { patientId: targetPatientId },
         include: { referringDoctor: true, sendingHospital: true, receivingHospital: true },
@@ -207,13 +237,21 @@ export class TimelineService {
    * Resolves list of authorized scopes for requesting user over target patient.
    */
   private async resolveAuthorizedScopes(user: any, targetPatientId: string): Promise<string[]> {
-    // 1. Patient self-access: All scopes allowed
+    // 1. Patient self-access or delegated caregiver relationship
     if (user.role === UserRole.PATIENT) {
       const p = await this.prisma.patient.findUnique({ where: { userId: user.id } });
       if (p && p.id === targetPatientId) {
         return Object.values(ConsentScope);
       }
-      throw new ForbiddenException('Patient Security Violation: Cannot view another patient timeline');
+      const delegated = await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [],
+        { requireNonEmptyScopes: true },
+      );
+      return Array.from(delegated);
     }
 
     // 2. Doctor access: Enforce active Consent grant or Referral scopes
@@ -234,46 +272,47 @@ export class TimelineService {
       });
 
       if (activeConsent) {
-        return activeConsent.grantedScopes.split(',');
+        const granted = validateDoctorConsentRecord(activeConsent, [], {
+          now,
+          targetPatientId,
+          requestingDoctorId: doctor.id,
+          requestingHospitalId: doctor.hospitalId,
+          requireNonEmptyScopes: true,
+        });
+        return Array.from(granted);
       }
 
-      // Check active referral at doctor's hospital
+      // Check active non-expired referral at doctor's hospital
       const referral = await this.prisma.referral.findFirst({
         where: {
           patientId: targetPatientId,
           receivingHospitalId: doctor.hospitalId,
           status: { in: ['APPROVED', 'ACCEPTED_BY_HOSPITAL_B'] },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         },
       });
 
       if (referral && referral.approvedScopes) {
-        return referral.approvedScopes.split(',');
+        if (referral.expiresAt && new Date(referral.expiresAt) <= now) {
+          throw new ForbiddenException(`Doctor ${doctor.licenseNumber} referral authorization for Patient ${targetPatientId} has expired.`);
+        }
+        return Array.from(parseConsentScopes(referral.approvedScopes));
       }
 
       throw new ForbiddenException(`Doctor ${doctor.licenseNumber} does not have active consent for Patient ${targetPatientId}`);
     }
 
-    // 3. Caregiver access: Enforce active CaregiverAccess granted scopes
+    // 3. Caregiver access: Enforce active CaregiverAccess with centralized revocation, expiry & exact scope validation
     if (user.role === UserRole.CAREGIVER) {
-      const now = new Date();
-      const caregiverAccess = await this.prisma.caregiverAccess.findFirst({
-        where: {
-          patientId: targetPatientId,
-          caregiverUserId: user.id,
-          status: 'ACTIVE',
-          revokedAt: null,
-        },
-      });
-
-      if (!caregiverAccess) {
-        throw new ForbiddenException(`Caregiver does not have active delegated access for Patient ${targetPatientId}`);
-      }
-
-      if (caregiverAccess.expiresAt && caregiverAccess.expiresAt <= now) {
-        throw new ForbiddenException(`Caregiver access for Patient ${targetPatientId} has expired`);
-      }
-
-      return caregiverAccess.grantedScopes ? caregiverAccess.grantedScopes.split(',') : [];
+      const granted = await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [],
+        { requireNonEmptyScopes: true },
+      );
+      return Array.from(granted);
     }
 
     // 4. Hospital Staff & Admin: Limited to APPOINTMENTS and PROFILE

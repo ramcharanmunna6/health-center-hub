@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { DeploymentReadinessService, ReadinessCheckStatus } from './deployment-readiness.service';
 import { GovernanceDisasterRecoveryService } from './governance-disaster-recovery.service';
+import { validateJwtSecret } from '../common/env/environment.util';
 
 export interface ReleaseCandidateCheckItem {
   code: string;
@@ -17,7 +18,6 @@ export interface ReleaseCandidateReportDto {
   environment: string;
   version: string;
   buildIdentifier: string;
-  commitHash: string;
   overallStatus: 'READY_FOR_FINAL_VALIDATION' | 'BLOCKED';
   checkCount: number;
   checks: ReleaseCandidateCheckItem[];
@@ -45,7 +45,7 @@ export class ReleaseCandidateHardeningService {
     const envVal = this.envSafety.validateEnvironment();
 
     // 1. AUTHENTICATION_AUTHORIZATION_HARDENED
-    const jwtValid = !!process.env.JWT_SECRET && process.env.JWT_SECRET !== 'replace_with_high_entropy_secret_min_64_chars_in_production';
+    const jwtValid = validateJwtSecret(process.env.JWT_SECRET).valid;
     checks.push({
       code: 'AUTHENTICATION_AUTHORIZATION_HARDENED',
       category: 'Security & Access',
@@ -182,7 +182,7 @@ export class ReleaseCandidateHardeningService {
       status: envVal.isValid ? 'PASS' : 'FAIL',
       details: envVal.isValid
         ? `Environment ${envVal.environment} validated with assertProductionSafety() protection.`
-        : `Missing variables: ${envVal.missingRequired.join(', ')}`,
+        : `Configuration validation failed (${envVal.missingRequired.length} check(s) require attention).`,
     });
 
     // 15. AUTHORITATIVE_GOVERNANCE_PRESERVED
@@ -202,7 +202,6 @@ export class ReleaseCandidateHardeningService {
       environment: envVal.environment,
       version: '1.0.0-m57',
       buildIdentifier: 'build-m57-final-hardening',
-      commitHash: '3a78693426074fffcb760ebbba20a6c2e3802069',
       overallStatus,
       checkCount: checks.length,
       checks,

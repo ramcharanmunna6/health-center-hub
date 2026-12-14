@@ -5,6 +5,7 @@ import { DuplicateTestAlert } from './clinical.types';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
 import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { authorizeDelegatedCaregiverAccess } from '../common/auth/caregiver-authorization.util';
 
 @Injectable()
 export class DuplicateTestService {
@@ -18,32 +19,43 @@ export class DuplicateTestService {
    */
   async checkDuplicateTests(user: any, targetPatientId: string, timeframeDays = 7): Promise<DuplicateTestAlert[]> {
     // 1. Verify Scope Authorization (LAB_REPORTS or MEDICAL_RECORDS or DOCUMENTS)
-    await this.verifyLabAccess(user, targetPatientId);
+    const grantedCaregiverScopes = await this.verifyLabAccess(user, targetPatientId);
 
     const now = new Date();
     const cutoffDate = new Date();
     cutoffDate.setDate(now.getDate() - timeframeDays);
 
-    // 2. Fetch lab medical records & document reports
-    const labRecords = await this.prisma.medicalRecord.findMany({
-      where: {
-        patientId: targetPatientId,
-        type: 'LAB_RESULT',
-        recordDate: { gte: cutoffDate },
-      },
-      include: { doctor: true, hospital: true },
-      orderBy: { recordDate: 'desc' },
-    });
+    const canSeeLabRecords =
+      !grantedCaregiverScopes || grantedCaregiverScopes.has(CaregiverScope.MEDICAL_RECORDS);
+    const canSeeLabDocs =
+      !grantedCaregiverScopes ||
+      grantedCaregiverScopes.has(CaregiverScope.DOCUMENTS) ||
+      grantedCaregiverScopes.has(CaregiverScope.LAB_REPORTS);
 
-    const labDocuments = await this.prisma.document.findMany({
-      where: {
-        patientId: targetPatientId,
-        category: 'LAB_REPORT',
-        createdAt: { gte: cutoffDate },
-      },
-      include: { hospital: true },
-      orderBy: { createdAt: 'desc' },
-    });
+    // 2. Fetch authorized lab medical records & document reports
+    const labRecords = canSeeLabRecords
+      ? await this.prisma.medicalRecord.findMany({
+          where: {
+            patientId: targetPatientId,
+            type: 'LAB_RESULT',
+            recordDate: { gte: cutoffDate },
+          },
+          include: { doctor: true, hospital: true },
+          orderBy: { recordDate: 'desc' },
+        })
+      : [];
+
+    const labDocuments = canSeeLabDocs
+      ? await this.prisma.document.findMany({
+          where: {
+            patientId: targetPatientId,
+            category: 'LAB_REPORT',
+            createdAt: { gte: cutoffDate },
+          },
+          include: { hospital: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
 
     const alerts: DuplicateTestAlert[] = [];
 
@@ -117,13 +129,20 @@ export class DuplicateTestService {
     return alerts;
   }
 
-  private async verifyLabAccess(user: any, targetPatientId: string): Promise<void> {
+  private async verifyLabAccess(user: any, targetPatientId: string): Promise<Set<CaregiverScope> | null> {
     if (user.role === UserRole.PATIENT) {
       const p = await this.prisma.patient.findUnique({ where: { userId: user.id } });
-      if (!p || p.id !== targetPatientId) {
-        throw new ForbiddenException('Patient Security Violation: Cannot check duplicate tests for another patient');
+      if (p && p.id === targetPatientId) {
+        return null;
       }
-      return;
+      return authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.DOCUMENTS, CaregiverScope.LAB_REPORTS],
+        { matchMode: 'ANY' },
+      );
     }
 
     if (user.role === UserRole.DOCTOR) {
@@ -167,25 +186,14 @@ export class DuplicateTestService {
     }
 
     if (user.role === UserRole.CAREGIVER) {
-      const now = new Date();
-      const caregiverAccess = await this.prisma.caregiverAccess.findFirst({
-        where: {
-          patientId: targetPatientId,
-          caregiverUserId: user.id,
-          status: 'ACTIVE',
-          revokedAt: null,
-        },
-      });
-
-      if (!caregiverAccess || (caregiverAccess.expiresAt && caregiverAccess.expiresAt <= now)) {
-        throw new ForbiddenException(`Caregiver does not have active access for Patient ${targetPatientId}`);
-      }
-
-      const scopes = caregiverAccess.grantedScopes ? caregiverAccess.grantedScopes.split(',') : [];
-      if (!scopes.includes(CaregiverScope.MEDICAL_RECORDS) && !scopes.includes(CaregiverScope.DOCUMENTS)) {
-        throw new ForbiddenException(`Caregiver lacks lab record scope for Patient ${targetPatientId}`);
-      }
-      return;
+      return authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        user.id,
+        user.role,
+        targetPatientId,
+        [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.DOCUMENTS, CaregiverScope.LAB_REPORTS],
+        { matchMode: 'ANY' },
+      );
     }
 
     throw new ForbiddenException('Access Denied: Role context not authorized for duplicate test evaluation');

@@ -6,7 +6,8 @@ import { apiRequest } from '../lib/api';
 export interface UserProfile {
   id: string;
   email: string;
-  role: 'PATIENT' | 'DOCTOR' | 'HOSPITAL_STAFF' | 'HOSPITAL_ADMIN';
+  role: 'PATIENT' | 'CAREGIVER' | 'DOCTOR' | 'HOSPITAL_STAFF' | 'HOSPITAL_ADMIN';
+  hasCaregiverAccess?: boolean;
   patient?: any;
   doctor?: any;
   staff?: any;
@@ -18,6 +19,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<UserProfile>;
   register: (data: any) => Promise<UserProfile>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -72,7 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshProfile: fetchCurrentProfile }}>
       {children}
     </AuthContext.Provider>
   );

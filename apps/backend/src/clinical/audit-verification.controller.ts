@@ -12,36 +12,21 @@ import {
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
+import { resolveGovernanceAuth } from '../common/auth/governance-auth.util';
 import { AuditVerificationService } from './audit-verification.service';
 
 @ApiTags('Clinical Audit Verification')
 @Controller('v1/audit-verification')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.HOSPITAL_ADMIN, UserRole.HOSPITAL_STAFF, UserRole.DOCTOR)
 @ApiBearerAuth()
 export class AuditVerificationController {
   constructor(private readonly auditVerificationService: AuditVerificationService) {}
 
   private resolveAuth(req: any, fallbackUserId?: string, fallbackRole?: string, fallbackHospitalId?: string) {
-    if (req?.user) {
-      const u = req.user;
-      return {
-        userId: u.id,
-        role: u.role,
-        hospitalId: u.doctor?.hospitalId || u.staff?.hospitalId || fallbackHospitalId,
-      };
-    }
-    if (typeof req === 'string') {
-      return {
-        userId: req,
-        role: fallbackUserId,
-        hospitalId: fallbackRole,
-      };
-    }
-    return {
-      userId: fallbackUserId,
-      role: fallbackRole,
-      hospitalId: fallbackHospitalId,
-    };
+    return resolveGovernanceAuth(req, fallbackUserId, fallbackRole, fallbackHospitalId);
   }
 
   /**

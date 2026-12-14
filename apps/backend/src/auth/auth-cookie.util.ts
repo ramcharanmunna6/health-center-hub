@@ -1,13 +1,14 @@
 import { CookieOptions, Response } from 'express';
+import { isProductionOrPilotEnv, resolveJwtExpiresIn } from '../common/env/environment.util';
 
 export const AUTH_COOKIE_NAME = 'hch_session';
 
 /**
  * Parse JWT_EXPIRES_IN (e.g. '1d', '12h', '3600s') into milliseconds for cookie maxAge.
- * Defaults to 24 hours to match JwtModule's default 1d expiration.
+ * Matches JwtModule's configured expiration via resolveJwtExpiresIn().
  */
 export function resolveSessionMaxAgeMs(): number {
-  const raw = (process.env.JWT_EXPIRES_IN || '1d').trim();
+  const raw = resolveJwtExpiresIn();
   const match = raw.match(/^(\d+)([smhd]?)$/i);
   if (!match) {
     return 24 * 60 * 60 * 1000;
@@ -28,8 +29,7 @@ export function resolveSessionMaxAgeMs(): number {
 }
 
 export function getAuthCookieOptions(): CookieOptions {
-  const env = (process.env.NODE_ENV || 'development').toLowerCase();
-  const isProdOrPilot = env === 'production' || env === 'pilot';
+  const isProdOrPilot = isProductionOrPilotEnv();
   const configuredSameSite = (process.env.COOKIE_SAMESITE || 'lax').toLowerCase();
   const sameSite: 'lax' | 'strict' | 'none' =
     configuredSameSite === 'strict'

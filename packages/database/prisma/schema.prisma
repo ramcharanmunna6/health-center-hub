@@ -431,26 +431,29 @@ model AiInteraction {
 }
 
 model CaregiverAccess {
-  id               String    @id @default(uuid())
-  patientId        String
-  patient          Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  caregiverUserId  String
-  caregiverUser    User      @relation("CaregiverUserAccess", fields: [caregiverUserId], references: [id], onDelete: Cascade)
-  invitedByUserId  String
-  relationshipType String    // PARENT | CHILD | SPOUSE | SIBLING | RELATIVE | FRIEND | PROFESSIONAL_CAREGIVER | GUARDIAN | OTHER
-  status           String    @default("PENDING") // PENDING | ACTIVE | EXPIRED | REVOKED | DECLINED
-  grantedScopes    String    // Comma-separated scopes: PROFILE,APPOINTMENTS,PRESCRIPTIONS,MEDICATION_REMINDERS,MEDICAL_RECORDS,DOCUMENTS,LAB_REPORTS,REFERRALS,INSURANCE,EMERGENCY_INFORMATION
-  duration         String?   // 1_DAY | 7_DAYS | 30_DAYS | CUSTOM | UNTIL_REVOKED
-  invitationEmail  String?
-  invitationPhone  String?
-  invitationToken  String?   @unique
-  grantedAt        DateTime?
-  expiresAt        DateTime?
-  revokedAt        DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                  String    @id @default(uuid())
+  patientId           String
+  patient             Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  caregiverUserId     String?
+  caregiverUser       User?     @relation("CaregiverUserAccess", fields: [caregiverUserId], references: [id], onDelete: Cascade)
+  invitedByUserId     String
+  caregiverName       String?
+  relationshipType    String    // PARENT | CHILD | SPOUSE | SIBLING | RELATIVE | FAMILY_MEMBER | FRIEND | PROFESSIONAL_CAREGIVER | GUARDIAN | OTHER
+  status              String    @default("PENDING") // PENDING | ACTIVE | EXPIRED | REVOKED | DECLINED
+  grantedScopes       String    // Comma-separated scopes: PROFILE,APPOINTMENTS,PRESCRIPTIONS,MEDICATION_REMINDERS,MEDICAL_RECORDS,DOCUMENTS,LAB_REPORTS,REFERRALS,INSURANCE,EMERGENCY_INFORMATION
+  duration            String?   // 1_DAY | 7_DAYS | 30_DAYS | CUSTOM | UNTIL_REVOKED
+  invitationEmail     String?
+  invitationPhone     String?
+  invitationToken     String?   @unique
+  invitationExpiresAt DateTime?
+  grantedAt           DateTime?
+  expiresAt           DateTime?
+  revokedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@index([patientId, caregiverUserId, status])
+  @@index([invitationEmail, status])
   @@map("caregiver_access")
 }
 

@@ -2,57 +2,50 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Lock, HeartHandshake, UserCheck, Stethoscope, Building2, ChevronRight, FileText } from 'lucide-react';
+import {
+  ShieldCheck,
+  Lock,
+  FileCheck2,
+  ClipboardList,
+  UserCheck,
+  Stethoscope,
+  Building2,
+  Users,
+  ChevronRight,
+} from 'lucide-react';
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-white text-slate-900">
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-emerald-50/60 via-white to-slate-50 py-20 lg:py-28 border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <section className="bg-slate-50/70 border-b border-slate-200 py-16 sm:py-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl mx-auto text-center space-y-6">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-800 text-xs font-semibold tracking-wide border border-emerald-200">
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-200">
               <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              <span>Patient-Centered & Consent-Controlled Architecture</span>
+              <span>Consent-Controlled Healthcare Platform</span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-tight">
-              Your Health Information. <br />
-              <span className="text-emerald-700">Strictly Under Your Control.</span>
+            <h1 className="text-3xl sm:text-5xl font-bold text-slate-900 tracking-tight leading-tight">
+              Your Health Information,{' '}
+              <span className="text-emerald-700">Under Your Control.</span>
             </h1>
 
-            <p className="text-lg text-slate-600 font-normal leading-relaxed max-w-2xl mx-auto">
-              Health Center Hub securely connects patients, doctors, and hospitals through transparent consent management, verifiable authorizations, and real-time audit trails.
+            <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
+              Health Center Hub connects patients, doctors, caregivers, and hospital teams through explicit consent management, private document storage, and verifiable audit trails.
             </p>
 
-            {/* Core Security Flow */}
-            <div className="pt-4 pb-2">
-              <div className="p-4 rounded-2xl bg-white/80 backdrop-blur border border-emerald-100 shadow-sm inline-flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-slate-700">
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Identify</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Verify</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Request</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-                <span className="px-2.5 py-1 bg-emerald-700 text-white rounded-md shadow-sm">Authorize</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Access</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Audit</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <Link
                 href="/register"
-                className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-emerald-700 text-white font-semibold shadow-lg shadow-emerald-700/20 hover:bg-emerald-800 transition-all flex items-center justify-center space-x-2"
+                className="w-full sm:w-auto px-6 py-3 rounded-lg bg-emerald-700 text-white text-sm font-medium hover:bg-emerald-800 transition-colors flex items-center justify-center space-x-2"
               >
                 <span>Create Patient Account</span>
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/login"
-                className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white text-slate-700 font-semibold border border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all text-center"
+                className="w-full sm:w-auto px-6 py-3 rounded-lg bg-white text-slate-800 text-sm font-medium border border-slate-300 hover:bg-slate-50 transition-colors text-center"
               >
                 Sign In to Portal
               </Link>
@@ -61,76 +54,167 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Role Gateways Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Designed for Every Healthcare Participant</h2>
+      {/* Core Platform Capabilities */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b border-slate-100">
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <h2 className="text-2xl font-bold text-slate-900">Built for Clinical Trust &amp; Clarity</h2>
           <p className="text-slate-600 mt-2 text-sm">
-            Four specialized portal experiences built on a unified zero-trust authorization engine.
+            Every record, prescription, and referral is governed by explicit patient authorization and role-based access controls.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-8">
-          {/* Patient Card */}
-          <div className="bg-white rounded-2xl p-6 border border-emerald-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-5">
-              <UserCheck className="w-6 h-6" />
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Patients</h3>
-            <p className="text-slate-600 text-sm leading-relaxed mb-6">
-              Maintain complete ownership of your health records. Grant temporary access to doctors, view audit trails, and manage caregiver permissions.
+            <h3 className="text-sm font-semibold text-slate-900">Granular Consent</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Approve or revoke clinician access by scope and duration, with full visibility into every access request.
             </p>
-            <Link
-              href="/register?role=PATIENT"
-              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1"
-            >
-              <span>Register as Patient</span>
-              <ChevronRight className="w-4 h-4" />
-            </Link>
           </div>
 
-          {/* Doctor Card */}
-          <div className="bg-white rounded-2xl p-6 border border-emerald-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-5">
-              <Stethoscope className="w-6 h-6" />
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+              <Lock className="w-5 h-5" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Doctors</h3>
-            <p className="text-slate-600 text-sm leading-relaxed mb-6">
-              Request access to patient records, review clinical summaries, add consultation notes, and issue verified prescriptions upon authorization.
+            <h3 className="text-sm font-semibold text-slate-900">Private Health Locker</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Store lab reports and clinical documents in private encrypted storage with time-limited authorized access.
             </p>
-            <Link
-              href="/login"
-              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1"
-            >
-              <span>Doctor Login</span>
-              <ChevronRight className="w-4 h-4" />
-            </Link>
           </div>
 
-          {/* Hospital Administrator & Staff Card */}
-          <div className="bg-white rounded-2xl p-6 border border-emerald-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-5">
-              <Building2 className="w-6 h-6" />
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+              <ClipboardList className="w-5 h-5" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Hospital Operations</h3>
-            <p className="text-slate-600 text-sm leading-relaxed mb-6">
-              Streamline operational workflows, doctor availability schedules, queue tokens, department resources, and operational analytics.
+            <h3 className="text-sm font-semibold text-slate-900">Coordinated Care</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Manage appointments, prescriptions, consultation notes, and inter-hospital referrals in one unified record.
             </p>
-            <Link
-              href="/login"
-              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1"
-            >
-              <span>Hospital Staff Login</span>
-              <ChevronRight className="w-4 h-4" />
-            </Link>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+              <FileCheck2 className="w-5 h-5" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-900">Audit Transparency</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Every record view, prescription, and emergency override is recorded in an immutable audit trail.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Role Portals Section */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex-1">
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <h2 className="text-2xl font-bold text-slate-900">Dedicated Portals by Role</h2>
+          <p className="text-slate-600 mt-2 text-sm">
+            Select the portal designed for your role in care delivery.
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="bg-slate-50/70 rounded-xl p-6 border border-slate-200 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                <UserCheck className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900">Patients</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                View records, manage appointments and prescriptions, control doctor consent, and maintain your emergency card.
+              </p>
+            </div>
+            <div className="flex items-center gap-4 pt-2 border-t border-slate-200 text-xs font-semibold">
+              <Link href="/register" className="text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1">
+                <span>Register</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link href="/login" className="text-slate-600 hover:text-slate-900">
+                Sign In
+              </Link>
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 rounded-xl p-6 border border-slate-200 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                <Stethoscope className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900">Doctors</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Request patient consent, review authorized histories, document clinical consultations, and issue prescriptions.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <Link
+                href="/login"
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+              >
+                <span>Doctor Sign In</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 rounded-xl p-6 border border-slate-200 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900">Hospital Staff</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Coordinate appointments, queues, departments, bed resources, referrals, and hospital compliance operations.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <Link
+                href="/login"
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+              >
+                <span>Hospital Staff Sign In</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 rounded-xl p-6 border border-slate-200 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                <Users className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900">Caregivers</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Support family members with scoped read access to appointments, medications, and emergency details.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <Link
+                href="/login"
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+              >
+                <span>Caregiver Sign In</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-slate-200 py-8 bg-white text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4">
-          <p>© 2026 Health Center Hub. Built with security, consent, and patient ownership at the core.</p>
+      <footer className="mt-auto border-t border-slate-200 py-8 bg-slate-50 text-slate-600">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+          <p className="font-medium text-slate-700">Health Center Hub — Consent-Controlled Healthcare Platform</p>
+          <div className="flex items-center gap-5">
+            <Link href="/login" className="hover:text-slate-900">
+              Sign In
+            </Link>
+            <Link href="/register" className="hover:text-slate-900">
+              Create Account
+            </Link>
+            <span>© 2026 Health Center Hub</span>
+          </div>
         </div>
       </footer>
     </div>

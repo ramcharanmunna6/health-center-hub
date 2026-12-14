@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AiAuthorizationService } from '../ai/ai-authorization.service';
+import { enforceHospitalTenantBoundary } from '../common/auth/governance-auth.util';
 
 export type TaskStatus =
   | 'DETECTED'
@@ -60,17 +61,15 @@ export class SafetyRemediationService {
     actorRole: string,
     actorHospitalId?: string,
   ): void {
-    if (actorRole === 'PATIENT' || actorRole === 'CAREGIVER') {
-      throw new ForbiddenException(`Role "${actorRole}" is not authorized for internal hospital safety operations.`);
-    }
-
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorHospitalId !== hospitalId) {
-      throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
-    }
-
-    if (!['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'DOCTOR', 'SYSTEM_ADMIN'].includes(actorRole)) {
-      throw new ForbiddenException(`Unauthorized role "${actorRole}" for safety remediation workflow.`);
-    }
+    enforceHospitalTenantBoundary({
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      allowedRoles: ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'DOCTOR', 'SYSTEM_ADMIN'],
+      patientCaregiverDeniedMessage: `Role "${actorRole}" is not authorized for internal hospital safety operations.`,
+      unauthorizedRoleMessage: `Unauthorized role "${actorRole}" for safety remediation workflow.`,
+    });
   }
 
   /**

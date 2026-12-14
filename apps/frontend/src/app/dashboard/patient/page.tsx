@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest, API_BASE_URL } from '../../../lib/api';
 import {
@@ -41,6 +42,8 @@ import { PatientPersonalHealthIntelligencePanel } from '../../../components/Pati
 
 export default function PatientDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const isAuthorized = user?.role === 'PATIENT';
   const [patientData, setPatientData] = useState<any>(null);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [medicalRecords, setMedicalRecords] = useState<any[]>([]);
@@ -78,7 +81,8 @@ export default function PatientDashboard() {
 
   // Caregiver Invite Form State
   const [cgEmailOrPhone, setCgEmailOrPhone] = useState('');
-  const [cgRelationship, setCgRelationship] = useState('PARENT');
+  const [cgRelationship, setCgRelationship] = useState('FAMILY_MEMBER');
+  const [cgInvitePreviewLink, setCgInvitePreviewLink] = useState('');
   const [cgGrantedScopes, setCgGrantedScopes] = useState<string[]>([
     'APPOINTMENTS',
     'PRESCRIPTIONS',
@@ -127,10 +131,24 @@ export default function PatientDashboard() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   useEffect(() => {
-    if (user && user.role === 'PATIENT') {
-      loadAllData();
+    if (authLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
     }
-  }, [user]);
+    if (!isAuthorized) {
+      const roleRoutes: Record<string, string> = {
+        PATIENT: '/dashboard/patient',
+        CAREGIVER: '/dashboard/caregiver',
+        DOCTOR: '/dashboard/doctor',
+        HOSPITAL_STAFF: '/dashboard/hospital',
+        HOSPITAL_ADMIN: '/dashboard/hospital',
+      };
+      router.replace(roleRoutes[user.role] || '/login');
+      return;
+    }
+    loadAllData();
+  }, [authLoading, user, isAuthorized, router]);
 
   const loadAllData = async () => {
     try {
@@ -306,10 +324,12 @@ export default function PatientDashboard() {
     }
     setError('');
     setSuccess('');
+    setCgInvitePreviewLink('');
     try {
-      await apiRequest('/v1/caregivers/invite', {
+      const result = await apiRequest('/v1/caregivers/invite', {
         method: 'POST',
         body: JSON.stringify({
+          email: cgEmailOrPhone.includes('@') ? cgEmailOrPhone.trim() : undefined,
           emailOrPhone: cgEmailOrPhone.trim(),
           relationshipType: cgRelationship,
           grantedScopes: cgGrantedScopes,
@@ -317,7 +337,14 @@ export default function PatientDashboard() {
           customExpiresAt: cgCustomExpiresAt || undefined,
         }),
       });
-      setSuccess('Caregiver invitation dispatched! Once accepted, delegated access will be active.');
+      if (result?.emailDelivery?.previewLink) {
+        setCgInvitePreviewLink(result.emailDelivery.previewLink);
+        setSuccess('Caregiver invitation created (dev preview mode). Share the activation link below.');
+      } else if (result?.emailDelivery?.delivered) {
+        setSuccess('Caregiver invitation email sent! Delegated access becomes active once they accept.');
+      } else {
+        setSuccess('Caregiver invitation created. Email delivery is not configured in this environment.');
+      }
       setModalOpen(null);
       setCgEmailOrPhone('');
       loadAllData();
@@ -620,7 +647,7 @@ export default function PatientDashboard() {
       .catch((err) => alert('Failed to download document: ' + err.message));
   };
 
-  if (authLoading || loading) {
+  if (authLoading || !user || !isAuthorized || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-3">
@@ -634,30 +661,30 @@ export default function PatientDashboard() {
   return (
     <div className="min-h-screen pb-16 bg-slate-50">
       {/* Top Banner */}
-      <section className="bg-gradient-to-r from-emerald-800 to-emerald-700 text-white py-10 px-4 sm:px-6 lg:px-8 shadow-sm">
+      <section className="bg-white border-b border-slate-200 py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center space-x-2 text-emerald-200 text-xs font-semibold mb-1">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Patient Privacy & Health Hub</span>
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium mb-2">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Patient Privacy &amp; Health Hub</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">
-              Good day, {patientData?.fullName || user?.email} 👋
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              Welcome, {patientData?.fullName || user?.email}
             </h1>
-            <p className="text-emerald-100 text-sm mt-1">
-              Patient ID: <span className="font-mono text-emerald-200 font-bold">{patientData?.id}</span>
+            <p className="text-slate-500 text-xs sm:text-sm mt-1">
+              Patient ID: <span className="font-mono text-slate-700 font-semibold">{patientData?.id}</span>
             </p>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20 text-xs space-y-1 text-emerald-50">
-            <div className="font-bold text-white flex items-center justify-between space-x-4">
+          <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 text-xs space-y-1 text-slate-700">
+            <div className="font-semibold text-slate-900 flex items-center justify-between space-x-4">
               <span>{patientData?.fullName}</span>
-              <span className="px-2 py-0.5 rounded bg-emerald-600 text-[10px] uppercase font-bold text-white">
+              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
                 {patientData?.bloodGroup || 'O+'}
               </span>
             </div>
             <p>Phone: {patientData?.phone}</p>
-            <p className="text-[11px] text-emerald-200">Emergency: {patientData?.emergencyContact || 'Not Set'}</p>
+            <p className="text-[11px] text-slate-600">Emergency: {patientData?.emergencyContact || 'Not Set'}</p>
           </div>
         </div>
       </section>
@@ -667,17 +694,17 @@ export default function PatientDashboard() {
 
         {/* Pending Inter-Hospital Referral Alert Banner */}
         {pendingReferrals.length > 0 && (
-          <div className="p-5 bg-emerald-900 text-white rounded-2xl border-2 border-emerald-500 shadow-xl space-y-3">
+          <div className="p-5 bg-emerald-50/70 text-slate-900 rounded-xl border border-emerald-200 space-y-3">
             <div className="flex items-start justify-between">
               <div className="flex items-start space-x-3">
-                <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0 mt-0.5">
-                  <ArrowRightLeft className="w-5 h-5 animate-pulse" />
+                <div className="p-2 rounded-lg bg-white text-emerald-700 border border-emerald-200 shrink-0 mt-0.5">
+                  <ArrowRightLeft className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-white text-sm">
+                  <h3 className="font-semibold text-slate-900 text-sm">
                     {pendingReferrals.length} Pending Inter-Hospital Referral Authorization Request{pendingReferrals.length > 1 ? 's' : ''}
                   </h3>
-                  <p className="text-xs text-emerald-200 mt-0.5">
+                  <p className="text-xs text-slate-600 mt-0.5">
                     A hospital clinician has initiated a transfer referral to another hospital. You must approve record sharing before data is transferred.
                   </p>
                 </div>
@@ -686,28 +713,28 @@ export default function PatientDashboard() {
 
             <div className="space-y-2 pt-1">
               {pendingReferrals.map((ref) => (
-                <div key={ref.id} className="p-4 bg-white/10 backdrop-blur-md rounded-xl border border-white/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-white">
+                <div key={ref.id} className="p-4 bg-white rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700">
                   <div>
-                    <span className="font-bold text-emerald-300 block text-sm">
-                      {ref.sendingHospital?.name} ➔ {ref.receivingHospital?.name} ({ref.receivingDepartment})
+                    <span className="font-semibold text-slate-900 block text-sm">
+                      {ref.sendingHospital?.name} &rarr; {ref.receivingHospital?.name} ({ref.receivingDepartment})
                     </span>
-                    <p className="text-slate-200 mt-0.5">
-                      Clinical Reason: &ldquo;<span className="font-semibold">{ref.clinicalReason}</span>&rdquo;
+                    <p className="text-slate-600 mt-0.5">
+                      Clinical Reason: &ldquo;<span className="font-medium text-slate-800">{ref.clinicalReason}</span>&rdquo;
                     </p>
-                    <p className="text-[11px] text-emerald-200 mt-0.5">
-                      Requested Scopes: <span className="font-mono font-bold text-white">{ref.requestedScopes}</span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Requested Scopes: <span className="font-mono font-semibold text-emerald-800">{ref.requestedScopes}</span>
                     </p>
                   </div>
                   <div className="flex items-center space-x-2 shrink-0">
                     <button
                       onClick={() => handleOpenReviewReferralModal(ref)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold transition-all shadow"
+                      className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition-colors"
                     >
                       Authorize Transfer
                     </button>
                     <button
                       onClick={() => handleDenyReferral(ref.id)}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-rose-600 text-white font-semibold transition-all"
+                      className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-medium transition-colors"
                     >
                       Deny
                     </button>
@@ -807,13 +834,13 @@ export default function PatientDashboard() {
               setActiveTab('AI_ASSISTANT');
               if (!aiTimelineResult) handleFetchAiTimelineSummary(aiLanguage);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 shrink-0 ${
               activeTab === 'AI_ASSISTANT'
-                ? 'bg-gradient-to-r from-emerald-800 to-teal-800 text-white shadow-md'
+                ? 'bg-emerald-700 text-white'
                 : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin" />
+            <Sparkles className="w-3.5 h-3.5" />
             <span>AI Health Assistant</span>
           </button>
 
@@ -904,32 +931,32 @@ export default function PatientDashboard() {
         {activeTab === 'AI_ASSISTANT' && (
           <div className="space-y-6">
             {/* Header Banner */}
-            <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl p-6 shadow-xl border border-emerald-700/50 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div className="bg-emerald-50/70 text-slate-900 rounded-xl p-6 border border-emerald-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-emerald-200 pb-4">
                 <div className="flex items-center space-x-3">
-                  <div className="p-2.5 rounded-2xl bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                    <Sparkles className="w-6 h-6 animate-pulse" />
+                  <div className="p-2.5 rounded-lg bg-white text-emerald-700 border border-emerald-200">
+                    <Sparkles className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-white flex items-center space-x-2">
-                      <span>Secure AI Health Assistant & Intelligence</span>
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                      <span>Secure AI Health Assistant &amp; Intelligence</span>
                     </h2>
-                    <p className="text-xs text-emerald-200 mt-0.5">
+                    <p className="text-xs text-slate-600 mt-0.5">
                       Consent-governed summaries, timeline intelligence, document insights, and simple-language explanations.
                     </p>
                   </div>
                 </div>
 
                 {/* Multilingual Selector */}
-                <div className="flex items-center space-x-2 bg-white/10 backdrop-blur-md p-1.5 rounded-xl border border-white/20">
-                  <Globe className="w-4 h-4 text-emerald-300 ml-1" />
+                <div className="flex items-center space-x-2 bg-white p-1.5 rounded-lg border border-slate-200">
+                  <Globe className="w-4 h-4 text-emerald-700 ml-1" />
                   <button
                     onClick={() => {
                       setAiLanguage('en');
                       handleFetchAiTimelineSummary('en');
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      aiLanguage === 'en' ? 'bg-emerald-600 text-white shadow' : 'text-slate-200 hover:text-white'
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                      aiLanguage === 'en' ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     English
@@ -1455,7 +1482,10 @@ export default function PatientDashboard() {
                 </p>
               </div>
               <button
-                onClick={() => setModalOpen('INVITE_CAREGIVER')}
+                onClick={() => {
+                  setError('');
+                  setModalOpen('INVITE_CAREGIVER');
+                }}
                 className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center space-x-2 transition-all shadow shrink-0"
               >
                 <Plus className="w-4 h-4" />
@@ -1464,6 +1494,18 @@ export default function PatientDashboard() {
             </div>
 
             {/* Caregivers List */}
+            {cgInvitePreviewLink && (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1.5">
+                <p className="font-semibold">Development Activation Preview Link (non-production only):</p>
+                <a
+                  href={cgInvitePreviewLink}
+                  className="block break-all font-mono text-[11px] text-emerald-800 underline"
+                >
+                  {cgInvitePreviewLink}
+                </a>
+              </div>
+            )}
+
             <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
               <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider text-slate-500">
                 My Authorized Caregivers ({caregivers.length})
@@ -1501,7 +1543,7 @@ export default function PatientDashboard() {
                         <div className="space-y-1.5 max-w-xl">
                           <div className="flex items-center space-x-2">
                             <span className="font-bold text-slate-900 text-sm">
-                              {cg.caregiverUser?.email || cg.invitationEmail || 'Caregiver User'}
+                              {cg.caregiverUser?.email || cg.invitationEmail || cg.invitationPhone || 'Caregiver User'}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                               {cg.relationshipType}
@@ -1541,7 +1583,7 @@ export default function PatientDashboard() {
                           </p>
                         </div>
 
-                        <div className="flex items-center space-x-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             onClick={() => handleViewCaregiverHistory(cg)}
                             className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all"
@@ -1549,12 +1591,38 @@ export default function PatientDashboard() {
                             Access History
                           </button>
 
-                          {isActive && (
+                          {(isActive || isPending || isExpired) && (
                             <button
                               onClick={() => handleRevokeCaregiverAccess(cg.id)}
                               className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition-all shadow-sm"
                             >
-                              Revoke Access
+                              {isPending
+                                ? 'Revoke Invitation'
+                                : isExpired
+                                ? 'Revoke Expired'
+                                : 'Revoke Access'}
+                            </button>
+                          )}
+
+                          {(isExpired || isRevoked) && (
+                            <button
+                              onClick={() => {
+                                setError('');
+                                setCgEmailOrPhone(
+                                  cg.caregiverUser?.email || cg.invitationEmail || cg.invitationPhone || '',
+                                );
+                                setCgRelationship(cg.relationshipType || 'FAMILY_MEMBER');
+                                setCgGrantedScopes(
+                                  cg.grantedScopes
+                                    ? cg.grantedScopes.split(',').map((s: string) => s.trim()).filter(Boolean)
+                                    : ['APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICATION_REMINDERS'],
+                                );
+                                setCgDuration(cg.duration || '7_DAYS');
+                                setModalOpen('INVITE_CAREGIVER');
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-sm"
+                            >
+                              Re-invite
                             </button>
                           )}
                         </div>
@@ -1570,32 +1638,32 @@ export default function PatientDashboard() {
         {/* EMERGENCY HEALTH CARD TAB */}
         {activeTab === 'EMERGENCY_CARD' && (
           <div className="space-y-6">
-            <div className="bg-gradient-to-br from-rose-900 to-slate-900 text-white rounded-2xl p-6 shadow-xl border border-rose-800/40 relative overflow-hidden">
+            <div className="bg-rose-50/70 text-slate-900 rounded-xl p-6 border border-rose-200 relative overflow-hidden">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div className="space-y-3 max-w-xl">
-                  <div className="flex items-center space-x-2 text-rose-300 text-xs font-bold uppercase tracking-wider">
+                  <div className="flex items-center space-x-2 text-rose-700 text-xs font-semibold uppercase tracking-wider">
                     <QrCode className="w-4 h-4" />
                     <span>Official Patient Emergency Health Card</span>
                   </div>
-                  <h2 className="text-2xl font-extrabold text-white">{patientData?.fullName}</h2>
-                  <div className="grid grid-cols-2 gap-4 text-xs text-slate-200 pt-2">
+                  <h2 className="text-2xl font-bold text-slate-900">{patientData?.fullName}</h2>
+                  <div className="grid grid-cols-2 gap-4 text-xs text-slate-700 pt-2">
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Blood Group</span>
-                      <span className="font-bold text-rose-300 text-base">{patientData?.bloodGroup || 'O+'}</span>
+                      <span className="text-slate-500 block text-[10px] uppercase font-semibold">Blood Group</span>
+                      <span className="font-bold text-rose-700 text-base">{patientData?.bloodGroup || 'O+'}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Emergency Contact</span>
-                      <span className="font-semibold text-white">{emergencyProfile?.emergencyContactName || patientData?.emergencyContact} ({emergencyProfile?.emergencyContactPhone || patientData?.phone})</span>
+                      <span className="text-slate-500 block text-[10px] uppercase font-semibold">Emergency Contact</span>
+                      <span className="font-semibold text-slate-900">{emergencyProfile?.emergencyContactName || patientData?.emergencyContact} ({emergencyProfile?.emergencyContactPhone || patientData?.phone})</span>
                     </div>
                   </div>
                 </div>
 
-                {/* QR Code Container Simulation */}
-                <div className="bg-white p-4 rounded-2xl border-4 border-rose-500 shadow-2xl flex flex-col items-center justify-center shrink-0">
-                  <div className="w-28 h-28 bg-slate-900 rounded-lg flex items-center justify-center p-2 text-white relative">
-                    <QrCode className="w-full h-full text-emerald-400" />
+                {/* QR Code Container */}
+                <div className="bg-white p-4 rounded-xl border border-rose-200 shadow-sm flex flex-col items-center justify-center shrink-0">
+                  <div className="w-28 h-28 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-center p-2 text-slate-800 relative">
+                    <QrCode className="w-full h-full text-emerald-700" />
                   </div>
-                  <span className="text-[10px] font-mono font-bold text-slate-900 mt-2">
+                  <span className="text-[10px] font-mono font-semibold text-slate-700 mt-2">
                     ID: {patientData?.id?.substring(0, 12)}
                   </span>
                 </div>
@@ -2264,20 +2332,38 @@ export default function PatientDashboard() {
                 <Users className="w-5 h-5 text-emerald-700" />
                 <h3 className="font-bold text-slate-900 text-base">Invite a Caregiver or Family Member</h3>
               </div>
-              <button onClick={() => setModalOpen(null)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setModalOpen(null);
+                }}
+              >
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
             </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-700"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
 
             <form onSubmit={handleInviteCaregiver} className="space-y-4 text-xs">
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Caregiver Email or Phone</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Caregiver Email or Phone Number</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. mother@example.com or 9876543210"
+                    placeholder="e.g. caregiver@example.com or +15551234567"
                     value={cgEmailOrPhone}
                     onChange={(e) => setCgEmailOrPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-[#000000] placeholder:text-[#6B7280]"
                   />
                 </div>
 
@@ -2288,6 +2374,7 @@ export default function PatientDashboard() {
                     onChange={(e) => setCgRelationship(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                   >
+                    <option value="FAMILY_MEMBER">Family Member</option>
                     <option value="PARENT">Parent</option>
                     <option value="SPOUSE">Spouse</option>
                     <option value="CHILD">Child</option>

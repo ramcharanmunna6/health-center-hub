@@ -3,6 +3,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { EnvironmentSafetyService } from '../../common/environment-safety.service';
 import { AiAuthorizationService } from '../../ai/ai-authorization.service';
+import { CaregiverScope } from '../../common/enums/caregiver-scope.enum';
+import { ConsentScope } from '../../common/enums/consent-scope.enum';
+import { authorizeDelegatedCaregiverAccess } from '../../common/auth/caregiver-authorization.util';
+import { authorizeDoctorHospitalConsent } from '../../common/auth/doctor-consent.util';
 
 export type VitalType = 'BLOOD_PRESSURE' | 'HEART_RATE' | 'BLOOD_GLUCOSE' | 'SPO2' | 'TEMPERATURE' | 'WEIGHT';
 export type VitalStatus = 'NORMAL' | 'WARNING' | 'CRITICAL';
@@ -154,68 +158,64 @@ export class VitalsService {
     actorId: string,
     actorRole: string,
     actorHospitalId?: string,
+    requiredScopes: CaregiverScope[] = [CaregiverScope.MEDICAL_RECORDS],
+    options: { allowCaregiverRole?: boolean; allowDelegatedPatient?: boolean; matchMode?: 'ALL' | 'ANY' } = {},
   ): Promise<void> {
+    const allowCaregiverRole = options.allowCaregiverRole ?? true;
+    const allowDelegatedPatient = options.allowDelegatedPatient ?? true;
+    const matchMode = options.matchMode || 'ALL';
+
     // 1. Cross-hospital tenant boundary check
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER') {
+    if (actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER' && actorRole !== 'DOCTOR') {
+      if (!actorHospitalId) {
+        throw new ForbiddenException('Hospital ownership context is required for vital record access.');
+      }
       if (actorHospitalId !== hospitalId) {
         throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
       }
     }
 
-    // 2. Patient role check
+    // 2. Patient role check (self-access, or delegated caregiver relationship to another patient)
     if (actorRole === 'PATIENT') {
+      let ownPatient: { id: string } | null = null;
       try {
-        const p = await this.prisma.patient.findUnique({ where: { userId: actorId } });
-        const matchedId = p ? p.id : actorId;
-        if (matchedId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify vital records belonging to another patient.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        if (actorId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify vital records belonging to another patient.');
-        }
+        ownPatient = await this.prisma.patient.findUnique({ where: { userId: actorId } });
+      } catch {
+        throw new ForbiddenException('Unable to verify patient identity for vital record access.');
       }
+      if (ownPatient && ownPatient.id === patientId) {
+        return;
+      }
+      if (!allowDelegatedPatient) {
+        throw new ForbiddenException('Patients cannot modify vital records belonging to another patient.');
+      }
+      await authorizeDelegatedCaregiverAccess(this.prisma, actorId, actorRole, patientId, requiredScopes, {
+        matchMode,
+      });
       return;
     }
 
-    // 3. Caregiver role check
+    // 3. Caregiver role check (strict active status, non-revoked, non-expired, exact scope matching)
     if (actorRole === 'CAREGIVER') {
-      try {
-        const cg = await this.prisma.caregiverAccess.findFirst({
-          where: {
-            patientId,
-            caregiverUserId: actorId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!cg || (!cg.grantedScopes.includes('MEDICAL_RECORDS') && !cg.grantedScopes.includes('MEDICATION_REMINDERS'))) {
-          throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or MEDICATION_REMINDERS consent scope.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or MEDICATION_REMINDERS consent scope.');
+      if (!allowCaregiverRole) {
+        throw new ForbiddenException('Caregivers are not authorized to record raw clinical vital telemetry.');
       }
+      await authorizeDelegatedCaregiverAccess(this.prisma, actorId, actorRole, patientId, requiredScopes, {
+        matchMode,
+      });
       return;
     }
 
-    // 4. Doctor role check (Requires active consent)
+    // 4. Doctor role check (Requires active, non-revoked, non-expired consent with matching scope and hospital)
     if (actorRole === 'DOCTOR') {
-      try {
-        const consent = await this.prisma.consent.findFirst({
-          where: {
-            patientId,
-            requestingHospitalId: hospitalId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!consent) {
-          throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-      }
+      await authorizeDoctorHospitalConsent(this.prisma, {
+        patientId,
+        hospitalId,
+        actorId,
+        actorHospitalId,
+        requiredScopes: [ConsentScope.MEDICAL_RECORDS],
+        matchMode: 'ALL',
+      });
       return;
     }
 
@@ -236,7 +236,15 @@ export class VitalsService {
     actorRole: string,
     actorHospitalId?: string,
   ): Promise<VitalRecordDto> {
-    await this.verifyPatientAccess(dto.patientId, dto.hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      dto.patientId,
+      dto.hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICAL_RECORDS],
+      { allowCaregiverRole: false, allowDelegatedPatient: false },
+    );
     this.validateSanitization(dto.notes, 'Notes');
     this.validateSanitization(dto.valueText, 'Value Text');
 
@@ -320,7 +328,14 @@ export class VitalsService {
     actorRole: string,
     actorHospitalId?: string,
   ): Promise<VitalRecordDto[]> {
-    await this.verifyPatientAccess(patientId, hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      patientId,
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICAL_RECORDS],
+    );
 
     try {
       const dbVitals = await this.prisma.patientVital.findMany({
@@ -423,7 +438,15 @@ export class VitalsService {
     actorRole: string,
     actorHospitalId?: string,
   ) {
-    await this.verifyPatientAccess(dto.patientId, dto.hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      dto.patientId,
+      dto.hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICATION_REMINDERS, CaregiverScope.PRESCRIPTIONS, CaregiverScope.MEDICAL_RECORDS],
+      { matchMode: 'ANY' },
+    );
     this.validateSanitization(dto.notes, 'Notes');
     this.validateSanitization(dto.medicationName, 'Medication Name');
 
@@ -485,7 +508,15 @@ export class VitalsService {
     actorRole: string,
     actorHospitalId?: string,
   ) {
-    await this.verifyPatientAccess(patientId, hospitalId, actorId, actorRole, actorHospitalId);
+    await this.verifyPatientAccess(
+      patientId,
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      [CaregiverScope.MEDICATION_REMINDERS, CaregiverScope.PRESCRIPTIONS, CaregiverScope.MEDICAL_RECORDS],
+      { matchMode: 'ANY' },
+    );
 
     try {
       const logs = await this.prisma.medicationAdherenceLog.findMany({

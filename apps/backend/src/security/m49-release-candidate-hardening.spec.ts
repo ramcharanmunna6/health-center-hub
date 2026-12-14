@@ -107,8 +107,8 @@ describe('Milestone 49 — Final System Integration, Security, Performance & Rel
     expect(dbCheck?.status).toBe('FAIL');
   });
 
-  it('5. Should expose release-candidate endpoint on GET /api/v1/system/release-candidate-check for authorized roles', async () => {
-    const report = await opsController.getReleaseCandidateCheck(mockHospitalId, 'SYSTEM_ADMIN');
+  it('5. Should expose release-candidate endpoint on GET /api/v1/system/release-candidate-check for HOSPITAL_ADMIN', async () => {
+    const report = await opsController.getReleaseCandidateCheck(mockHospitalId, 'HOSPITAL_ADMIN');
     expect(report.checks.length).toBe(15);
     expect(report.version).toContain('1.0.0');
   });
@@ -461,21 +461,24 @@ describe('Milestone 49 — Final System Integration, Security, Performance & Rel
     expect(rep2.hospitalId).toBe('hosp-beta');
   });
 
-  it('50. Should allow authorized roles (SYSTEM_ADMIN, HOSPITAL_ADMIN, CLINICAL_GOVERNANCE_OFFICER, DOCTOR, HOSPITAL_STAFF, LEGAL_COUNSEL, DPO, DBA) access to system endpoints', async () => {
-    const roles = [
+  it('50. Should enforce strict HOSPITAL_ADMIN authorization on system endpoints while rejecting clinical and non-admin roles', async () => {
+    const rep = await opsController.getReleaseCandidateCheck(mockHospitalId, 'HOSPITAL_ADMIN');
+    expect(rep.overallStatus).toBeDefined();
+
+    const deniedRoles = [
       'SYSTEM_ADMIN',
-      'HOSPITAL_ADMIN',
       'CLINICAL_GOVERNANCE_OFFICER',
       'DOCTOR',
       'HOSPITAL_STAFF',
       'LEGAL_COUNSEL',
       'DPO',
       'DBA',
+      'PATIENT',
+      'CAREGIVER',
     ];
 
-    for (const r of roles) {
-      const rep = await opsController.getReleaseCandidateCheck(mockHospitalId, r);
-      expect(rep.overallStatus).toBeDefined();
+    for (const r of deniedRoles) {
+      await expect(opsController.getReleaseCandidateCheck(mockHospitalId, r)).rejects.toThrow(ForbiddenException);
     }
   });
 

@@ -1,5 +1,7 @@
 import { Controller, Get, Query, Req, UseGuards, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { MedicationSafetyService } from './medication-safety.service';
 import { DuplicateTestService } from './duplicate-test.service';
 import { MedicationSafetyAlert, DuplicateTestAlert, ClinicalSafetySummary } from './clinical.types';
@@ -7,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UserRole } from '../common/enums/user-role.enum';
 
 @Controller('v1/clinical')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.CAREGIVER)
 export class ClinicalController {
   constructor(
     private readonly medicationSafetyService: MedicationSafetyService,
@@ -50,6 +53,9 @@ export class ClinicalController {
 
   private async resolveTargetPatientId(user: any, requestedPatientId?: string): Promise<string> {
     if (user.role === UserRole.PATIENT) {
+      if (requestedPatientId) {
+        return requestedPatientId;
+      }
       const patient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
       if (!patient) throw new NotFoundException('Patient profile not found');
       return patient.id;

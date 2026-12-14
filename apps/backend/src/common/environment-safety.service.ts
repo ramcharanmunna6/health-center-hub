@@ -1,6 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { validateExternalServiceUrl } from './validation/public-url.util';
+import {
+  ApplicationEnvironment,
+  isProductionOrPilotEnv,
+  resolveApplicationEnvironment,
+  validateJwtSecret,
+  validatePostgresTlsUrl,
+} from './env/environment.util';
 
-export type ApplicationEnvironment = 'DEVELOPMENT' | 'TEST' | 'SANDBOX' | 'PILOT' | 'PRODUCTION';
+export type { ApplicationEnvironment };
 
 export interface EnvironmentValidationResult {
   isValid: boolean;
@@ -31,12 +39,32 @@ export class EnvironmentSafetyService {
    * Determine canonical application environment
    */
   getEnvironment(): ApplicationEnvironment {
-    const rawEnv = (process.env.NODE_ENV || 'development').toUpperCase();
-    if (rawEnv.includes('PROD')) return 'PRODUCTION';
-    if (rawEnv.includes('PILOT')) return 'PILOT';
-    if (rawEnv.includes('SANDBOX')) return 'SANDBOX';
-    if (rawEnv.includes('TEST')) return 'TEST';
-    return 'DEVELOPMENT';
+    return resolveApplicationEnvironment();
+  }
+
+  private validateEmailFromAddress(rawFrom: string | undefined): { valid: boolean; reason?: string } {
+    const value = (rawFrom || '').trim();
+    if (!value) {
+      return { valid: false, reason: 'EMAIL_FROM is required when EMAIL_PROVIDER=resend.' };
+    }
+    const bracketMatch = value.match(/<([^<>]+)>/);
+    const emailPart = (bracketMatch ? bracketMatch[1] : value).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailPart)) {
+      return { valid: false, reason: 'EMAIL_FROM must contain a valid sender email address.' };
+    }
+    const domain = emailPart.split('@')[1] || '';
+    if (domain === 'localhost' || domain.endsWith('.local') || domain.endsWith('.internal')) {
+      return { valid: false, reason: 'EMAIL_FROM cannot use .local, .internal, or localhost domains in production/pilot.' };
+    }
+    return { valid: true };
+  }
+
+  /**
+   * Validate an external HTTPS origin or webhook URL for production/pilot use.
+   */
+  validatePublicHttpsUrl(rawUrl: string | undefined, label: string): { valid: boolean; reason?: string } {
+    const result = validateExternalServiceUrl(rawUrl, true, label);
+    return { valid: result.valid, reason: result.reason };
   }
 
   /**
@@ -65,22 +93,37 @@ export class EnvironmentSafetyService {
       missingRequired.push('DATABASE_URL (Contains placeholder [YOUR-PASSWORD])');
     }
 
-    if (
-      process.env.JWT_SECRET === 'replace_with_high_entropy_secret_min_64_chars_in_production' ||
-      process.env.JWT_SECRET === 'dev-secret-key-health-center-hub-2026'
-    ) {
-      if (env === 'PRODUCTION' || env === 'PILOT') {
-        missingRequired.push('JWT_SECRET (Using default insecure template string in production/pilot)');
-        warnings.push('JWT_SECRET is using default template string in production environment.');
+    const jwtValidation = validateJwtSecret(process.env.JWT_SECRET);
+    if (!jwtValidation.missing && !jwtValidation.valid) {
+      if (isProductionOrPilotEnv(env)) {
+        missingRequired.push(`JWT_SECRET (${jwtValidation.reason})`);
+        warnings.push(`${jwtValidation.reason} in production/pilot environment.`);
       } else {
-        warnings.push('JWT_SECRET is using default template string in non-production environment.');
+        warnings.push(`${jwtValidation.reason} in non-production environment.`);
       }
     }
 
-    if (env === 'PRODUCTION' || env === 'PILOT') {
-      const dbUrl = process.env.DATABASE_URL || '';
-      if (dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1')) {
-        missingRequired.push('DATABASE_URL (Cannot point to localhost/127.0.0.1 in production/pilot)');
+    if (isProductionOrPilotEnv(env)) {
+      if (process.env.DATABASE_URL && process.env.DATABASE_URL.trim() !== '') {
+        const dbTlsCheck = validatePostgresTlsUrl(process.env.DATABASE_URL, 'DATABASE_URL');
+        if (!dbTlsCheck.valid && !dbTlsCheck.reason?.includes('[YOUR-PASSWORD]')) {
+          missingRequired.push(`DATABASE_URL (${dbTlsCheck.reason})`);
+        }
+      }
+
+      const directTlsCheck = validatePostgresTlsUrl(process.env.DIRECT_URL, 'DIRECT_URL');
+      if (!directTlsCheck.valid) {
+        missingRequired.push(`DIRECT_URL (${directTlsCheck.reason})`);
+      }
+
+      if ((process.env.BACKEND_INTERNAL_URL || '').trim()) {
+        const internalBackendCheck = this.validatePublicHttpsUrl(
+          process.env.BACKEND_INTERNAL_URL,
+          'BACKEND_INTERNAL_URL',
+        );
+        if (!internalBackendCheck.valid) {
+          missingRequired.push(`BACKEND_INTERNAL_URL (${internalBackendCheck.reason})`);
+        }
       }
 
       const rawOrigins = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '';
@@ -93,6 +136,39 @@ export class EnvironmentSafetyService {
         missingRequired.push('FRONTEND_URL / CORS_ORIGINS (Explicit allowed origin required for credentialed CORS)');
       } else if (originList.includes('*')) {
         missingRequired.push('CORS_ORIGINS (Wildcard "*" is prohibited when credentials are enabled)');
+      }
+
+      const frontendCheck = this.validatePublicHttpsUrl(process.env.FRONTEND_URL, 'FRONTEND_URL');
+      if (!frontendCheck.valid) {
+        missingRequired.push(`FRONTEND_URL (${frontendCheck.reason})`);
+      }
+
+      if (process.env.SKIP_SCHEMA_READINESS_CHECK === 'true') {
+        missingRequired.push('SKIP_SCHEMA_READINESS_CHECK (Bypassing DB schema readiness check is prohibited in production/pilot)');
+      }
+
+      const emailProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+      if (!emailProvider) {
+        missingRequired.push('EMAIL_PROVIDER (Explicit EMAIL_PROVIDER ["resend" | "webhook"] is required in production/pilot)');
+      } else if (emailProvider === 'dev_preview') {
+        missingRequired.push('EMAIL_PROVIDER (dev_preview is prohibited in production/pilot environments)');
+      } else if (emailProvider === 'resend') {
+        if (!(process.env.RESEND_API_KEY || '').trim()) {
+          missingRequired.push('RESEND_API_KEY (Required when EMAIL_PROVIDER=resend)');
+        }
+        const fromCheck = this.validateEmailFromAddress(process.env.EMAIL_FROM);
+        if (!fromCheck.valid) {
+          missingRequired.push(`EMAIL_FROM (${fromCheck.reason})`);
+        }
+      } else if (emailProvider === 'webhook') {
+        const webhookCheck = this.validatePublicHttpsUrl(process.env.EMAIL_WEBHOOK_URL, 'EMAIL_WEBHOOK_URL');
+        if (!webhookCheck.valid) {
+          missingRequired.push(`EMAIL_WEBHOOK_URL (${webhookCheck.reason})`);
+        }
+      } else {
+        missingRequired.push(
+          `EMAIL_PROVIDER (Unsupported email provider "${emailProvider}"; supported production providers: "resend", "webhook")`,
+        );
       }
 
       const storageProvider = (process.env.STORAGE_PROVIDER || '').toLowerCase();

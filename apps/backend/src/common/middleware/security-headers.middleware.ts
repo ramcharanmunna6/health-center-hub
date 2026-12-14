@@ -1,5 +1,6 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { isProductionOrPilotEnv } from '../env/environment.util';
 
 @Injectable()
 export class SecurityHeadersMiddleware implements NestMiddleware {
@@ -15,7 +16,7 @@ export class SecurityHeadersMiddleware implements NestMiddleware {
     );
 
     // Strict-Transport-Security for HTTPS in production/pilot environments
-    if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'pilot') {
+    if (isProductionOrPilotEnv()) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
     }
 

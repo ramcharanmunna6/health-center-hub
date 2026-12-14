@@ -10,6 +10,11 @@ import { TimelineService } from '../timeline/timeline.service';
 import { AiOperation } from '../common/enums/ai-operation.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import {
+  authorizeDelegatedCaregiverAccess,
+  parseGrantedScopes,
+} from '../common/auth/caregiver-authorization.util';
 import {
   AiDomain,
   AiContextCategory,
@@ -129,15 +134,9 @@ export class AiService {
     this.checkRateLimit(user?.id);
 
     let targetPatientId = patientId;
-    if (user.role === UserRole.PATIENT) {
+    if (!targetPatientId && user.role === UserRole.PATIENT) {
       const p = await this.prisma.patient.findUnique({ where: { userId: user.id } });
       if (!p) throw new NotFoundException('Patient record not found');
-      if (patientId && patientId !== p.id) {
-        await this.logDeniedAccess(user, `PATIENT:${patientId}`, 'Patient ID Mismatch Violation');
-        throw new ForbiddenException(
-          `AI Security Violation: You are signed in as Patient ${p.id} and cannot request AI processing on Patient ${patientId}'s records.`,
-        );
-      }
       targetPatientId = p.id;
     }
 
@@ -147,29 +146,42 @@ export class AiService {
 
     try {
       // Authorization & Scope Enforcement
-      const { patient } = await this.aiAuthService.validateAiAccess(
+      const { patient, grantedScopes } = await this.aiAuthService.validateAiAccess(
         user,
         targetPatientId,
         [ConsentScope.MEDICAL_RECORDS, ConsentScope.PRESCRIPTIONS],
         AiOperation.PATIENT_TIMELINE_SUMMARY,
       );
 
+      const scopedSet = grantedScopes ? new Set(grantedScopes) : null;
+      const canSeeScope = (s: string) => !scopedSet || scopedSet.has(s);
+
       // Fetch Authorized Raw Events
       const [records, prescriptions, appointments, documents, referrals] = await Promise.all([
-        this.prisma.medicalRecord.findMany({ where: { patientId: targetPatientId } }),
-        this.prisma.prescription.findMany({
-          where: { patientId: targetPatientId },
-          include: { medications: true },
-        }),
-        this.prisma.appointment.findMany({
-          where: { patientId: targetPatientId },
-          include: { hospital: true, doctor: true },
-        }),
-        this.prisma.document.findMany({ where: { patientId: targetPatientId } }),
-        this.prisma.referral.findMany({
-          where: { patientId: targetPatientId },
-          include: { sendingHospital: true, receivingHospital: true },
-        }),
+        canSeeScope(ConsentScope.MEDICAL_RECORDS)
+          ? this.prisma.medicalRecord.findMany({ where: { patientId: targetPatientId } })
+          : Promise.resolve([]),
+        canSeeScope(ConsentScope.PRESCRIPTIONS)
+          ? this.prisma.prescription.findMany({
+              where: { patientId: targetPatientId },
+              include: { medications: true },
+            })
+          : Promise.resolve([]),
+        canSeeScope(ConsentScope.APPOINTMENTS)
+          ? this.prisma.appointment.findMany({
+              where: { patientId: targetPatientId },
+              include: { hospital: true, doctor: true },
+            })
+          : Promise.resolve([]),
+        canSeeScope(ConsentScope.DOCUMENTS)
+          ? this.prisma.document.findMany({ where: { patientId: targetPatientId } })
+          : Promise.resolve([]),
+        canSeeScope(CaregiverScope.REFERRALS)
+          ? this.prisma.referral.findMany({
+              where: { patientId: targetPatientId },
+              include: { sendingHospital: true, receivingHospital: true },
+            })
+          : Promise.resolve([]),
       ]);
 
       // Data Minimization
@@ -728,7 +740,7 @@ export class AiService {
     this.validateInput(body?.prompt || '');
 
     let targetPatientId = body?.patientId;
-    if (user.role === UserRole.PATIENT) {
+    if (user.role === UserRole.PATIENT && !targetPatientId) {
       const p = await this.prisma.patient.findUnique({ where: { userId: user.id } });
       if (!p) throw new NotFoundException('Patient record not found');
       targetPatientId = p.id;
@@ -984,46 +996,137 @@ export class AiService {
     dto: OrchestratedAiRequestDto,
   ): Promise<OrchestratedAiResponse> {
     this.checkRateLimit(user?.id);
+    if (!user?.role) {
+      throw new ForbiddenException('AI Context Isolation: Missing authenticated role.');
+    }
     this.validateInput(dto.prompt);
 
     const mandatoryDisclaimer = '[AI-GENERATED — HUMAN REVIEW REQUIRED]';
     const language = dto.language || 'en';
 
-    // 1. Determine Server-Side Context Category
+    // 1. Determine Server-Side Context Category & Enforce Domain/Relationship Isolation
     let contextCategory = AiContextCategory.PATIENT_SELF;
-    if (user.role === UserRole.PATIENT) {
-      contextCategory = AiContextCategory.PATIENT_SELF;
-    } else if (user.role === UserRole.CAREGIVER) {
-      contextCategory = AiContextCategory.CAREGIVER_DELEGATED;
-    } else if (user.role === UserRole.DOCTOR) {
-      contextCategory = AiContextCategory.DOCTOR_CLINICAL;
-    } else if (user.role === UserRole.HOSPITAL_STAFF) {
-      contextCategory = AiContextCategory.HOSPITAL_OPERATIONAL;
-    } else if (user.role === UserRole.HOSPITAL_ADMIN) {
-      contextCategory = AiContextCategory.HOSPITAL_ADMIN;
-    } else if (user.role === 'SYSTEM_ADMIN') {
-      contextCategory = AiContextCategory.GOVERNANCE;
-    }
+    let authorizedPatientId: string | undefined;
+    let isCaregiverDelegated = false;
+    let delegatedScopes = new Set<CaregiverScope>();
 
-    // 2. Context Isolation & Domain Authorization Guard
     if (user.role === UserRole.PATIENT) {
-      if ([AiDomain.GOVERNANCE, AiDomain.HOSPITAL_OPERATIONS, AiDomain.INTEROPERABILITY].includes(dto.domain)) {
+      if (
+        [
+          AiDomain.CLINICAL,
+          AiDomain.GOVERNANCE,
+          AiDomain.HOSPITAL_OPERATIONS,
+          AiDomain.INTEROPERABILITY,
+        ].includes(dto.domain)
+      ) {
         await this.logDeniedAccess(user, `DOMAIN:${dto.domain}`, 'Patient Context Isolation Violation');
         throw new ForbiddenException(
           `AI Context Isolation: Role PATIENT is restricted from accessing ${dto.domain} domain context.`,
         );
       }
 
-      if (dto.patientId) {
-        const patient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
-        if (!patient || patient.id !== dto.patientId) {
-          throw new ForbiddenException(`AI Context Isolation: Cannot request AI analysis for foreign patient '${dto.patientId}'.`);
+      const ownPatient = await this.prisma.patient.findUnique({ where: { userId: user.id } });
+      if (dto.domain === AiDomain.PATIENT) {
+        if (!dto.patientId || (ownPatient && dto.patientId === ownPatient.id)) {
+          if (!ownPatient) {
+            throw new ForbiddenException('AI Context Isolation: Patient profile not found.');
+          }
+          authorizedPatientId = ownPatient.id;
+          contextCategory = AiContextCategory.PATIENT_SELF;
+        } else {
+          // Cross-patient access as PATIENT is strictly permitted ONLY via validated CaregiverAccess delegation
+          delegatedScopes = await authorizeDelegatedCaregiverAccess(
+            this.prisma,
+            user.id,
+            user.role,
+            dto.patientId,
+            [
+              CaregiverScope.PROFILE,
+              CaregiverScope.APPOINTMENTS,
+              CaregiverScope.PRESCRIPTIONS,
+              CaregiverScope.MEDICAL_RECORDS,
+            ],
+            { matchMode: 'ANY', requireNonEmptyScopes: true },
+          );
+          authorizedPatientId = dto.patientId;
+          isCaregiverDelegated = true;
+          contextCategory = AiContextCategory.CAREGIVER_DELEGATED;
         }
       }
-    }
+    } else if (user.role === UserRole.CAREGIVER) {
+      if (
+        dto.domain !== AiDomain.PATIENT &&
+        dto.domain !== AiDomain.GENERAL_NAVIGATION
+      ) {
+        await this.logDeniedAccess(
+          user,
+          `DOMAIN:${dto.domain}`,
+          `Caregiver AI Domain Isolation Violation: '${dto.domain}' denied`,
+        );
+        throw new ForbiddenException(
+          `AI Context Isolation: Role CAREGIVER is strictly restricted from accessing ${dto.domain} domain context.`,
+        );
+      }
 
-    if ((user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) && dto.domain === AiDomain.PATIENT) {
-      throw new ForbiddenException('AI Context Isolation: Hospital operational staff cannot directly query patient clinical AI context.');
+      contextCategory = AiContextCategory.CAREGIVER_DELEGATED;
+      if (dto.domain === AiDomain.PATIENT) {
+        if (!dto.patientId) {
+          throw new ForbiddenException(
+            'AI Context Isolation: Target patientId is required for caregiver AI orchestration.',
+          );
+        }
+        delegatedScopes = await authorizeDelegatedCaregiverAccess(
+          this.prisma,
+          user.id,
+          user.role,
+          dto.patientId,
+          [
+            CaregiverScope.PROFILE,
+            CaregiverScope.APPOINTMENTS,
+            CaregiverScope.PRESCRIPTIONS,
+            CaregiverScope.MEDICAL_RECORDS,
+          ],
+          { matchMode: 'ANY', requireNonEmptyScopes: true },
+        );
+        authorizedPatientId = dto.patientId;
+        isCaregiverDelegated = true;
+      }
+    } else if (user.role === UserRole.DOCTOR) {
+      if (dto.domain === AiDomain.GOVERNANCE) {
+        throw new ForbiddenException('AI Context Isolation: Doctor role cannot access GOVERNANCE domain.');
+      }
+      contextCategory = AiContextCategory.DOCTOR_CLINICAL;
+      if (dto.domain === AiDomain.PATIENT || (dto.domain === AiDomain.CLINICAL && dto.patientId)) {
+        if (!dto.patientId) {
+          throw new ForbiddenException('Target patientId is required for doctor patient AI context.');
+        }
+        await this.aiAuthService.validateAiAccess(
+          user,
+          dto.patientId,
+          [ConsentScope.MEDICAL_RECORDS],
+          AiOperation.PATIENT_TIMELINE_SUMMARY,
+        );
+        authorizedPatientId = dto.patientId;
+      }
+    } else if (user.role === UserRole.HOSPITAL_STAFF || user.role === UserRole.HOSPITAL_ADMIN) {
+      if (dto.domain === AiDomain.PATIENT || dto.domain === AiDomain.CLINICAL) {
+        throw new ForbiddenException(
+          'AI Context Isolation: Hospital operational staff cannot directly query patient clinical AI context.',
+        );
+      }
+      contextCategory =
+        user.role === UserRole.HOSPITAL_STAFF
+          ? AiContextCategory.HOSPITAL_OPERATIONAL
+          : AiContextCategory.HOSPITAL_ADMIN;
+    } else if (user.role === 'SYSTEM_ADMIN') {
+      contextCategory = AiContextCategory.GOVERNANCE;
+      if (dto.domain === AiDomain.PATIENT || dto.domain === AiDomain.CLINICAL) {
+        throw new ForbiddenException('AI Context Isolation: SYSTEM_ADMIN cannot directly query patient PHI via AI orchestration.');
+      }
+    } else {
+      if (dto.domain !== AiDomain.GENERAL_NAVIGATION) {
+        throw new ForbiddenException(`AI Context Isolation: Role '${user.role}' is not authorized for ${dto.domain}.`);
+      }
     }
 
     // 3. Domain Orchestration Logic & Minimum Necessary Data Retrieval
@@ -1037,16 +1140,25 @@ export class AiService {
     ];
 
     if (dto.domain === AiDomain.PATIENT) {
-      const patientId = dto.patientId || user.patientId;
+      const patientId = authorizedPatientId;
       if (!patientId) {
         textBody = `${mandatoryDisclaimer}\nSOURCE_NOT_AVAILABLE: Patient profile reference missing. Please select a valid patient profile.`;
         uncertaintyLevel = AiUncertaintyLevel.INSUFFICIENT_DATA;
       } else {
-        const appts = await this.prisma.appointment.findMany({ where: { patientId }, take: 5, orderBy: { appointmentDate: 'desc' } }).catch(() => []);
-        const rxList = await this.prisma.prescription.findMany({ where: { patientId }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => []);
-        const vitals = ((this.prisma as any).patientVital || (this.prisma as any).vitalSign)
-          ? await ((this.prisma as any).patientVital || (this.prisma as any).vitalSign).findMany({ where: { patientId }, take: 5 }).catch(() => [])
+        const canSeeAppointments = !isCaregiverDelegated || delegatedScopes.has(CaregiverScope.APPOINTMENTS);
+        const canSeePrescriptions = !isCaregiverDelegated || delegatedScopes.has(CaregiverScope.PRESCRIPTIONS);
+        const canSeeVitals = !isCaregiverDelegated || delegatedScopes.has(CaregiverScope.MEDICAL_RECORDS);
+
+        const appts = canSeeAppointments
+          ? await this.prisma.appointment.findMany({ where: { patientId }, take: 5, orderBy: { appointmentDate: 'desc' } }).catch(() => [])
           : [];
+        const rxList = canSeePrescriptions
+          ? await this.prisma.prescription.findMany({ where: { patientId }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => [])
+          : [];
+        const vitals =
+          canSeeVitals && ((this.prisma as any).patientVital || (this.prisma as any).vitalSign)
+            ? await ((this.prisma as any).patientVital || (this.prisma as any).vitalSign).findMany({ where: { patientId }, take: 5 }).catch(() => [])
+            : [];
 
         if (appts.length === 0 && rxList.length === 0 && vitals.length === 0) {
           textBody = `${mandatoryDisclaimer}\nSOURCE_NOT_AVAILABLE: No active clinical records found for patient ${patientId}. Summary cannot be synthesized.`;
@@ -1056,16 +1168,19 @@ export class AiService {
           rxList.forEach((r) => sources.push({ category: 'Prescription', referenceId: r.id, timestamp: r.createdAt.toISOString(), module: 'Prescriptions' }));
           vitals.forEach((v) => sources.push({ category: 'VitalSign', referenceId: v.id, timestamp: v.recordedAt.toISOString(), module: 'RPM' }));
 
-          textBody = `${mandatoryDisclaimer}\nPatient Health Overview:\n` +
-            `- Authorized Scopes: PROFILE, APPOINTMENTS, PRESCRIPTIONS, MEDICAL_RECORDS\n` +
-            `- Recent Appointments: ${appts.length} record(s)\n` +
-            `- Active Prescriptions: ${rxList.length} medication(s)\n` +
-            `- Recent Vitals: ${vitals.length} reading(s)\n` +
-            `Explanation: Health history is active. Prescriptions and scheduled consultations are within normal protocol guidelines.`;
+          const authorizedScopeNames = isCaregiverDelegated
+            ? Array.from(delegatedScopes).join(', ')
+            : 'PROFILE, APPOINTMENTS, PRESCRIPTIONS, MEDICAL_RECORDS';
+          const summaryLines = [`${mandatoryDisclaimer}\nPatient Health Overview:`, `- Authorized Scopes: ${authorizedScopeNames}`];
+          if (canSeeAppointments) summaryLines.push(`- Recent Appointments: ${appts.length} record(s)`);
+          if (canSeePrescriptions) summaryLines.push(`- Active Prescriptions: ${rxList.length} medication(s)`);
+          if (canSeeVitals) summaryLines.push(`- Recent Vitals: ${vitals.length} reading(s)`);
+          summaryLines.push('Explanation: Health history is active within authorized scopes. Consult your clinician for medical decisions.');
+          textBody = summaryLines.join('\n');
         }
       }
     } else if (dto.domain === AiDomain.CLINICAL) {
-      const patientId = dto.patientId;
+      const patientId = authorizedPatientId || dto.patientId;
       if (!patientId) {
         textBody = `${mandatoryDisclaimer}\nSOURCE_NOT_AVAILABLE: Target patient ID required for clinical copilot synthesis.`;
         uncertaintyLevel = AiUncertaintyLevel.INSUFFICIENT_DATA;

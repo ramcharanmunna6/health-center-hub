@@ -1,16 +1,25 @@
-import { IsString, IsNotEmpty, IsArray, IsEnum, IsOptional } from 'class-validator';
+import { IsString, IsNotEmpty, IsArray, IsEnum, IsOptional, IsEmail, ArrayNotEmpty } from 'class-validator';
 import { CaregiverScope } from '../../common/enums/caregiver-scope.enum';
+import { CaregiverRelationship } from '../../common/enums/caregiver-relationship.enum';
 
 export class InviteCaregiverDto {
-  @IsString()
-  @IsNotEmpty()
-  emailOrPhone: string;
+  @IsEmail({}, { message: 'Please provide a valid caregiver email address' })
+  @IsOptional()
+  email?: string;
 
   @IsString()
+  @IsOptional()
+  emailOrPhone?: string;
+
+  @IsEnum(CaregiverRelationship, {
+    message:
+      'relationshipType must be one of PARENT, CHILD, SPOUSE, SIBLING, RELATIVE, FAMILY_MEMBER, FRIEND, PROFESSIONAL_CAREGIVER, GUARDIAN, OTHER',
+  })
   @IsNotEmpty()
-  relationshipType: string;
+  relationshipType: CaregiverRelationship;
 
   @IsArray()
+  @ArrayNotEmpty({ message: 'At least one permission scope must be selected' })
   @IsEnum(CaregiverScope, { each: true })
   grantedScopes: CaregiverScope[];
 

@@ -2,6 +2,19 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException,
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UserRole } from '../common/enums/user-role.enum';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { CaregiverStatus } from '../common/enums/caregiver-status.enum';
+import { ConsentScope } from '../common/enums/consent-scope.enum';
+import { ConsentStatus } from '../common/enums/consent-status.enum';
+import {
+  isEligibleCaregiverRole,
+  parseGrantedScopes,
+  validateCaregiverAccessRecord,
+} from '../common/auth/caregiver-authorization.util';
+import {
+  mapCaregiverScopesToConsentScopes,
+  validateDoctorConsentRecord,
+} from '../common/auth/doctor-consent.util';
 import { AiService } from '../ai/ai.service';
 
 export interface PatientTimelineQuery {
@@ -30,46 +43,82 @@ export class PatientHealthIntelligenceService {
   ) {}
 
   /**
-   * Helper method to resolve and authorize the patient context for the current user.
+   * Centralized authorization check for Patient, Delegated Caregiver (including linked PATIENT accounts),
+   * and Consented Doctor access across all Patient Health Intelligence endpoints.
    */
-  async resolveAuthorizedPatient(user: any, targetPatientId?: string) {
+  async resolveAuthorizedPatientContext(
+    user: any,
+    targetPatientId?: string,
+    requiredCaregiverScopes: CaregiverScope[] = [],
+    matchMode: 'ALL' | 'ANY' = 'ALL',
+  ): Promise<{
+    patient: any;
+    isCaregiverDelegated: boolean;
+    isDoctorConsented: boolean;
+    grantedScopes: Set<CaregiverScope> | null;
+    doctorGrantedScopes: Set<ConsentScope> | null;
+  }> {
     if (!user || !user.id || !user.role) {
       throw new ForbiddenException('Authentication context is missing or invalid.');
     }
 
     if (user.role === UserRole.PATIENT) {
-      const patient = await this.prisma.patient.findUnique({
+      const ownPatient = await this.prisma.patient.findUnique({
         where: { userId: user.id },
       });
-      if (!patient) {
+      if (ownPatient && (!targetPatientId || targetPatientId === ownPatient.id)) {
+        return {
+          patient: ownPatient,
+          isCaregiverDelegated: false,
+          isDoctorConsented: false,
+          grantedScopes: null,
+          doctorGrantedScopes: null,
+        };
+      }
+      if (!targetPatientId) {
         throw new NotFoundException('Patient record not found for the authenticated user.');
       }
-      if (targetPatientId && targetPatientId !== patient.id) {
-        throw new ForbiddenException('Security Violation: You are not authorized to view another patient data.');
+      // Cross-patient access by a PATIENT user (including linked caregiver accounts) is allowed ONLY via an active, non-revoked, non-expired CaregiverAccess delegation
+      const grantedScopes = await this.verifyCaregiverDelegation(
+        user,
+        targetPatientId,
+        requiredCaregiverScopes,
+        matchMode,
+      );
+      const targetPatient = await this.prisma.patient.findUnique({ where: { id: targetPatientId } });
+      if (!targetPatient) {
+        throw new NotFoundException('Target patient record not found.');
       }
-      return patient;
+      return {
+        patient: targetPatient,
+        isCaregiverDelegated: true,
+        isDoctorConsented: false,
+        grantedScopes,
+        doctorGrantedScopes: null,
+      };
     }
 
     if (user.role === UserRole.CAREGIVER) {
       if (!targetPatientId) {
         throw new BadRequestException('Target patient ID is required for caregiver access.');
       }
-      const access = await this.prisma.caregiverAccess.findFirst({
-        where: {
-          caregiverUserId: user.id,
-          patientId: targetPatientId,
-          status: 'ACTIVE',
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        },
-      });
-      if (!access) {
-        throw new ForbiddenException('Caregiver Access Denied: No active delegation scope found for this patient.');
-      }
+      const grantedScopes = await this.verifyCaregiverDelegation(
+        user,
+        targetPatientId,
+        requiredCaregiverScopes,
+        matchMode,
+      );
       const patient = await this.prisma.patient.findUnique({ where: { id: targetPatientId } });
       if (!patient) {
         throw new NotFoundException('Target patient record not found.');
       }
-      return patient;
+      return {
+        patient,
+        isCaregiverDelegated: true,
+        isDoctorConsented: false,
+        grantedScopes,
+        doctorGrantedScopes: null,
+      };
     }
 
     if (user.role === UserRole.DOCTOR) {
@@ -80,31 +129,145 @@ export class PatientHealthIntelligenceService {
       if (!doctor) {
         throw new NotFoundException('Doctor profile not found for authenticated user.');
       }
+      const now = new Date();
       const consent = await this.prisma.consent.findFirst({
         where: {
           patientId: targetPatientId,
           requestingDoctorId: doctor.id,
-          status: 'ACTIVE',
+          status: ConsentStatus.ACTIVE,
+          revokedAt: null,
+          expiresAt: { gt: now },
         },
       });
-      if (!consent) {
-        throw new ForbiddenException('Doctor Access Denied: No active patient consent found.');
-      }
+      const requiredConsentScopes = mapCaregiverScopesToConsentScopes(requiredCaregiverScopes);
+      const doctorGrantedScopes = validateDoctorConsentRecord(consent, requiredConsentScopes, {
+        matchMode,
+        now,
+        targetPatientId,
+        requestingDoctorId: doctor.id,
+        requestingHospitalId: doctor.hospitalId,
+        requireNonEmptyScopes: true,
+      });
       const patient = await this.prisma.patient.findUnique({ where: { id: targetPatientId } });
       if (!patient) {
         throw new NotFoundException('Target patient record not found.');
       }
-      return patient;
+      return {
+        patient,
+        isCaregiverDelegated: false,
+        isDoctorConsented: true,
+        grantedScopes: null,
+        doctorGrantedScopes,
+      };
     }
 
     throw new ForbiddenException(`Role '${user.role}' is not authorized for patient health intelligence APIs.`);
   }
 
+  private buildScopeVisibilityChecker(ctx: {
+    isCaregiverDelegated: boolean;
+    isDoctorConsented: boolean;
+    grantedScopes: Set<CaregiverScope> | null;
+    doctorGrantedScopes: Set<ConsentScope> | null;
+  }): (scope: CaregiverScope) => boolean {
+    return (scope: CaregiverScope) => {
+      if (ctx.isCaregiverDelegated) {
+        return Boolean(ctx.grantedScopes?.has(scope));
+      }
+      if (ctx.isDoctorConsented) {
+        const mapped = mapCaregiverScopesToConsentScopes([scope]);
+        return mapped.some((cs) => Boolean(ctx.doctorGrantedScopes?.has(cs)));
+      }
+      return true;
+    };
+  }
+
+  private async verifyCaregiverDelegation(
+    user: any,
+    targetPatientId: string,
+    requiredScopes: CaregiverScope[],
+    matchMode: 'ALL' | 'ANY' = 'ALL',
+  ): Promise<Set<CaregiverScope>> {
+    if (!isEligibleCaregiverRole(user?.role)) {
+      throw new ForbiddenException('Caregiver Access Denied: Role is not eligible for delegated caregiver access.');
+    }
+
+    const now = new Date();
+    const access = await this.prisma.caregiverAccess.findFirst({
+      where: {
+        caregiverUserId: user.id,
+        patientId: targetPatientId,
+        status: CaregiverStatus.ACTIVE,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+    });
+
+    return validateCaregiverAccessRecord(access, requiredScopes, {
+      matchMode,
+      now,
+      targetPatientId,
+      expectedActorId: user.id,
+    });
+  }
+
+  /**
+   * Helper method to resolve and authorize the patient context for the current user.
+   */
+  async resolveAuthorizedPatient(
+    user: any,
+    targetPatientId?: string,
+    requiredCaregiverScopes: CaregiverScope[] = [],
+    matchMode: 'ALL' | 'ANY' = 'ALL',
+  ) {
+    const ctx = await this.resolveAuthorizedPatientContext(user, targetPatientId, requiredCaregiverScopes, matchMode);
+    return ctx.patient;
+  }
+
   /**
    * Feature 1: Unified My Health Timeline
+   * Caregivers only receive timeline categories explicitly covered by their granted scopes;
+   * consent and caregiver-management logs are never exposed to caregivers.
    */
   async getTimeline(user: any, query: PatientTimelineQuery) {
-    const patient = await this.resolveAuthorizedPatient(user, query.targetPatientId);
+    const timelineScopes = [
+      CaregiverScope.APPOINTMENTS,
+      CaregiverScope.MEDICAL_RECORDS,
+      CaregiverScope.PRESCRIPTIONS,
+      CaregiverScope.REFERRALS,
+      CaregiverScope.DOCUMENTS,
+      CaregiverScope.LAB_REPORTS,
+      CaregiverScope.INSURANCE,
+    ];
+    const authCtx = await this.resolveAuthorizedPatientContext(
+      user,
+      query.targetPatientId,
+      timelineScopes,
+      'ANY',
+    );
+    const { patient, isCaregiverDelegated, isDoctorConsented } = authCtx;
+    const isRestrictedDelegation = isCaregiverDelegated || isDoctorConsented;
+
+    const canSee = this.buildScopeVisibilityChecker(authCtx);
+    const canSeeAppointments = canSee(CaregiverScope.APPOINTMENTS);
+    const canSeeClinical = canSee(CaregiverScope.MEDICAL_RECORDS);
+    const canSeePrescriptions = canSee(CaregiverScope.PRESCRIPTIONS);
+    const canSeeReferrals = canSee(CaregiverScope.REFERRALS);
+    const canSeeDocuments =
+      canSee(CaregiverScope.DOCUMENTS) || canSee(CaregiverScope.LAB_REPORTS) || canSee(CaregiverScope.INSURANCE);
+
+    if (isRestrictedDelegation && query.eventType) {
+      const requestedType = query.eventType.toUpperCase();
+      const typeAllowed =
+        (requestedType === 'APPOINTMENT' && canSeeAppointments) ||
+        (['MEDICAL_RECORD', 'VITAL_READING', 'CARE_PLAN_TASK'].includes(requestedType) && canSeeClinical) ||
+        (requestedType === 'PRESCRIPTION' && canSeePrescriptions) ||
+        (requestedType === 'REFERRAL' && canSeeReferrals) ||
+        (requestedType === 'DOCUMENT' && canSeeDocuments);
+      if (!typeAllowed) {
+        throw new ForbiddenException(`Scope Isolation Violation: Not authorized for timeline eventType '${requestedType}'.`);
+      }
+    }
 
     const [
       appointments,
@@ -117,124 +280,142 @@ export class PatientHealthIntelligenceService {
       consents,
       caregivers,
     ] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          appointmentDate: true,
-          status: true,
-          reason: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-          hospital: { select: { name: true } },
-        },
-        orderBy: { appointmentDate: 'desc' },
-        take: 50,
-      }),
-      this.prisma.medicalRecord.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          title: true,
-          summary: true,
-          type: true,
-          recordDate: true,
-          createdAt: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-          hospital: { select: { name: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.prescription.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          prescriptionDate: true,
-          followUpDate: true,
-          notes: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-          medications: { select: { medicineName: true, dosage: true, frequency: true } },
-        },
-        orderBy: { prescriptionDate: 'desc' },
-        take: 50,
-      }),
-      this.prisma.patientVital.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          type: true,
-          valueText: true,
-          valueNumeric: true,
-          unit: true,
-          status: true,
-          recordedAt: true,
-        },
-        orderBy: { recordedAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.carePlanTask.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          status: true,
-          dueDate: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.referral.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          clinicalReason: true,
-          status: true,
-          priority: true,
-          createdAt: true,
-          receivingHospital: { select: { name: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.document.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          title: true,
-          category: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.consent.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          status: true,
-          grantedScopes: true,
-          createdAt: true,
-          revokedAt: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      }),
-      this.prisma.caregiverAccess.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          relationshipType: true,
-          status: true,
-          grantedScopes: true,
-          createdAt: true,
-          caregiverUser: { select: { email: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      }),
+      canSeeAppointments
+        ? this.prisma.appointment.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              appointmentDate: true,
+              status: true,
+              reason: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+              hospital: { select: { name: true } },
+            },
+            orderBy: { appointmentDate: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.medicalRecord.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              title: true,
+              summary: true,
+              type: true,
+              recordDate: true,
+              createdAt: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+              hospital: { select: { name: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeePrescriptions
+        ? this.prisma.prescription.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              prescriptionDate: true,
+              followUpDate: true,
+              notes: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+              medications: { select: { medicineName: true, dosage: true, frequency: true } },
+            },
+            orderBy: { prescriptionDate: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.patientVital.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              type: true,
+              valueText: true,
+              valueNumeric: true,
+              unit: true,
+              status: true,
+              recordedAt: true,
+            },
+            orderBy: { recordedAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.carePlanTask.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              status: true,
+              dueDate: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeeReferrals
+        ? this.prisma.referral.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              clinicalReason: true,
+              status: true,
+              priority: true,
+              createdAt: true,
+              receivingHospital: { select: { name: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      canSeeDocuments
+        ? this.prisma.document.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              title: true,
+              category: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+      !isRestrictedDelegation
+        ? this.prisma.consent.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              status: true,
+              grantedScopes: true,
+              createdAt: true,
+              revokedAt: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+          })
+        : Promise.resolve([]),
+      !isRestrictedDelegation
+        ? this.prisma.caregiverAccess.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              relationshipType: true,
+              status: true,
+              grantedScopes: true,
+              createdAt: true,
+              caregiverUser: { select: { email: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+          })
+        : Promise.resolve([]),
     ]);
 
     const events: Array<{
@@ -321,6 +502,14 @@ export class PatientHealthIntelligenceService {
     });
 
     documents.forEach((doc) => {
+      if (isRestrictedDelegation) {
+        const cat = (doc.category || '').toUpperCase();
+        const docAllowed =
+          canSee(CaregiverScope.DOCUMENTS) ||
+          (cat === 'LAB_REPORT' && canSee(CaregiverScope.LAB_REPORTS)) ||
+          (cat === 'INSURANCE' && canSee(CaregiverScope.INSURANCE));
+        if (!docAllowed) return;
+      }
       events.push({
         id: `doc-${doc.id}`,
         eventType: 'DOCUMENT',
@@ -389,115 +578,168 @@ export class PatientHealthIntelligenceService {
 
   /**
    * Feature 2: Personal Health Overview
+   * Strictly filters returned sections by granted CaregiverScope when called by a caregiver.
    */
   async getOverview(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const overviewScopes = [
+      CaregiverScope.PROFILE,
+      CaregiverScope.APPOINTMENTS,
+      CaregiverScope.PRESCRIPTIONS,
+      CaregiverScope.MEDICAL_RECORDS,
+      CaregiverScope.DOCUMENTS,
+      CaregiverScope.LAB_REPORTS,
+      CaregiverScope.INSURANCE,
+      CaregiverScope.REFERRALS,
+    ];
+    const overviewCtx = await this.resolveAuthorizedPatientContext(
+      user,
+      targetPatientId,
+      overviewScopes,
+      'ANY',
+    );
+    const { patient, isCaregiverDelegated, isDoctorConsented } = overviewCtx;
+    const isRestrictedOverview = isCaregiverDelegated || isDoctorConsented;
     const now = new Date();
+    const canSee = this.buildScopeVisibilityChecker(overviewCtx);
+    const canSeeProfile = canSee(CaregiverScope.PROFILE);
+    const canSeeAppointments = canSee(CaregiverScope.APPOINTMENTS);
+    const canSeePrescriptions = canSee(CaregiverScope.PRESCRIPTIONS);
+    const canSeeClinical = canSee(CaregiverScope.MEDICAL_RECORDS);
+    const canSeeDocs =
+      canSee(CaregiverScope.DOCUMENTS) || canSee(CaregiverScope.LAB_REPORTS) || canSee(CaregiverScope.INSURANCE);
+    const canSeeReferrals = canSee(CaregiverScope.REFERRALS);
 
     const [
       upcomingAppointments,
       activePrescriptions,
       recentVitals,
       activeCareTasks,
-      recentDocuments,
+      rawRecentDocuments,
       activeReferrals,
       recentSafetyAlerts,
     ] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where: {
-          patientId: patient.id,
-          appointmentDate: { gte: now },
-          status: { in: ['SCHEDULED', 'CONFIRMED'] },
-        },
-        select: {
-          id: true,
-          appointmentDate: true,
-          status: true,
-          reason: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-          hospital: { select: { name: true } },
-        },
-        orderBy: { appointmentDate: 'asc' },
-        take: 3,
-      }),
-      this.prisma.prescription.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          prescriptionDate: true,
-          followUpDate: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-          medications: { select: { medicineName: true, dosage: true, frequency: true, duration: true } },
-        },
-        orderBy: { prescriptionDate: 'desc' },
-        take: 5,
-      }),
-      this.prisma.patientVital.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          type: true,
-          valueText: true,
-          valueNumeric: true,
-          unit: true,
-          status: true,
-          recordedAt: true,
-        },
-        orderBy: { recordedAt: 'desc' },
-        take: 20,
-      }),
-      this.prisma.carePlanTask.findMany({
-        where: {
-          patientId: patient.id,
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          status: true,
-          dueDate: true,
-        },
-        orderBy: { dueDate: 'asc' },
-        take: 5,
-      }),
-      this.prisma.document.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          title: true,
-          category: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 4,
-      }),
-      this.prisma.referral.findMany({
-        where: { patientId: patient.id, status: { in: ['PENDING', 'ACCEPTED'] } },
-        select: {
-          id: true,
-          clinicalReason: true,
-          status: true,
-          priority: true,
-          receivingHospital: { select: { name: true } },
-        },
-        take: 3,
-      }),
-      this.prisma.cdsAlertLog.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          alertType: true,
-          severity: true,
-          title: true,
-          description: true,
-          recommendation: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 3,
-      }),
+      canSeeAppointments
+        ? this.prisma.appointment.findMany({
+            where: {
+              patientId: patient.id,
+              appointmentDate: { gte: now },
+              status: { in: ['SCHEDULED', 'CONFIRMED'] },
+            },
+            select: {
+              id: true,
+              appointmentDate: true,
+              status: true,
+              reason: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+              hospital: { select: { name: true } },
+            },
+            orderBy: { appointmentDate: 'asc' },
+            take: 3,
+          })
+        : Promise.resolve([]),
+      canSeePrescriptions
+        ? this.prisma.prescription.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              prescriptionDate: true,
+              followUpDate: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+              medications: { select: { medicineName: true, dosage: true, frequency: true, duration: true } },
+            },
+            orderBy: { prescriptionDate: 'desc' },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.patientVital.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              type: true,
+              valueText: true,
+              valueNumeric: true,
+              unit: true,
+              status: true,
+              recordedAt: true,
+            },
+            orderBy: { recordedAt: 'desc' },
+            take: 20,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.carePlanTask.findMany({
+            where: {
+              patientId: patient.id,
+              status: { in: ['PENDING', 'IN_PROGRESS'] },
+            },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              status: true,
+              dueDate: true,
+            },
+            orderBy: { dueDate: 'asc' },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      canSeeDocs
+        ? this.prisma.document.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              title: true,
+              category: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+          })
+        : Promise.resolve([]),
+      canSeeReferrals
+        ? this.prisma.referral.findMany({
+            where: { patientId: patient.id, status: { in: ['PENDING', 'ACCEPTED'] } },
+            select: {
+              id: true,
+              clinicalReason: true,
+              status: true,
+              priority: true,
+              receivingHospital: { select: { name: true } },
+            },
+            take: 3,
+          })
+        : Promise.resolve([]),
+      canSeeClinical
+        ? this.prisma.cdsAlertLog.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              alertType: true,
+              severity: true,
+              title: true,
+              description: true,
+              recommendation: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 3,
+          })
+        : Promise.resolve([]),
     ]);
+
+    const recentDocuments = isRestrictedOverview
+      ? rawRecentDocuments
+          .filter((d) => {
+            const cat = (d.category || '').toUpperCase();
+            return (
+              canSee(CaregiverScope.DOCUMENTS) ||
+              (cat === 'LAB_REPORT' && canSee(CaregiverScope.LAB_REPORTS)) ||
+              (cat === 'INSURANCE' && canSee(CaregiverScope.INSURANCE))
+            );
+          })
+          .slice(0, 4)
+      : rawRecentDocuments.slice(0, 4);
 
     const latestVitalsMap: Record<string, any> = {};
     recentVitals.forEach((v) => {
@@ -514,13 +756,18 @@ export class PatientHealthIntelligenceService {
     const pendingActionsCount = activeCareTasks.length + (upcomingAppointments.length > 0 ? 1 : 0);
 
     return {
-      patientInfo: {
-        id: patient.id,
-        fullName: patient.fullName,
-        dateOfBirth: patient.dateOfBirth,
-        bloodGroup: patient.bloodGroup,
-        phone: patient.phone,
-      },
+      patientInfo: canSeeProfile
+        ? {
+            id: patient.id,
+            fullName: patient.fullName,
+            dateOfBirth: patient.dateOfBirth,
+            bloodGroup: patient.bloodGroup,
+            phone: patient.phone,
+          }
+        : {
+            id: patient.id,
+            fullName: patient.fullName,
+          },
       upcomingAppointments,
       activePrescriptionsCount: activePrescriptions.length,
       activePrescriptions,
@@ -534,10 +781,10 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 3: Health Trends
+   * Feature 3: Health Trends (Requires MEDICAL_RECORDS for caregivers)
    */
   async getVitalTrends(user: any, targetPatientId?: string, window: string = '30d') {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const patient = await this.resolveAuthorizedPatient(user, targetPatientId, [CaregiverScope.MEDICAL_RECORDS]);
 
     const now = new Date();
     let since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -619,10 +866,10 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 4: Medication Overview
+   * Feature 4: Medication Overview (Requires PRESCRIPTIONS for caregivers)
    */
   async getMedicationOverview(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const patient = await this.resolveAuthorizedPatient(user, targetPatientId, [CaregiverScope.PRESCRIPTIONS]);
 
     const prescriptions = await this.prisma.prescription.findMany({
       where: { patientId: patient.id },
@@ -681,10 +928,10 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 5: Care Plan Progress
+   * Feature 5: Care Plan Progress (Requires MEDICAL_RECORDS for caregivers)
    */
   async getCarePlanProgress(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const patient = await this.resolveAuthorizedPatient(user, targetPatientId, [CaregiverScope.MEDICAL_RECORDS]);
 
     const carePlans = await this.prisma.carePlan.findMany({
       where: { patientId: patient.id },
@@ -738,70 +985,87 @@ export class PatientHealthIntelligenceService {
 
   /**
    * Feature 6: Appointment & Action Center
+   * Consent requests are never exposed to caregivers; other action categories require their matching scope.
    */
   async getActionCenter(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const actionCtx = await this.resolveAuthorizedPatientContext(
+      user,
+      targetPatientId,
+      [CaregiverScope.APPOINTMENTS, CaregiverScope.MEDICAL_RECORDS, CaregiverScope.REFERRALS],
+      'ANY',
+    );
+    const { patient, isCaregiverDelegated, isDoctorConsented } = actionCtx;
+    const isRestrictedAction = isCaregiverDelegated || isDoctorConsented;
     const now = new Date();
+    const canSee = this.buildScopeVisibilityChecker(actionCtx);
 
     const [upcomingAppointments, pendingTasks, pendingConsents, activeReferrals] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where: {
-          patientId: patient.id,
-          appointmentDate: { gte: now },
-          status: { in: ['SCHEDULED', 'CONFIRMED'] },
-        },
-        select: {
-          id: true,
-          appointmentDate: true,
-          status: true,
-          reason: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-        },
-        orderBy: { appointmentDate: 'asc' },
-        take: 3,
-      }),
-      this.prisma.carePlanTask.findMany({
-        where: {
-          patientId: patient.id,
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          status: true,
-          dueDate: true,
-        },
-        orderBy: { dueDate: 'asc' },
-        take: 5,
-      }),
-      this.prisma.accessRequest.findMany({
-        where: {
-          patientId: patient.id,
-          status: 'PENDING',
-        },
-        select: {
-          id: true,
-          purpose: true,
-          requestedScopes: true,
-          duration: true,
-          createdAt: true,
-          doctor: { select: { specialization: true, user: { select: { email: true } } } },
-        },
-      }),
-      this.prisma.referral.findMany({
-        where: {
-          patientId: patient.id,
-          status: 'PENDING',
-        },
-        select: {
-          id: true,
-          clinicalReason: true,
-          priority: true,
-          createdAt: true,
-          receivingHospital: { select: { name: true } },
-        },
-      }),
+      canSee(CaregiverScope.APPOINTMENTS)
+        ? this.prisma.appointment.findMany({
+            where: {
+              patientId: patient.id,
+              appointmentDate: { gte: now },
+              status: { in: ['SCHEDULED', 'CONFIRMED'] },
+            },
+            select: {
+              id: true,
+              appointmentDate: true,
+              status: true,
+              reason: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+            },
+            orderBy: { appointmentDate: 'asc' },
+            take: 3,
+          })
+        : Promise.resolve([]),
+      canSee(CaregiverScope.MEDICAL_RECORDS)
+        ? this.prisma.carePlanTask.findMany({
+            where: {
+              patientId: patient.id,
+              status: { in: ['PENDING', 'IN_PROGRESS'] },
+            },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              status: true,
+              dueDate: true,
+            },
+            orderBy: { dueDate: 'asc' },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      !isRestrictedAction
+        ? this.prisma.accessRequest.findMany({
+            where: {
+              patientId: patient.id,
+              status: 'PENDING',
+            },
+            select: {
+              id: true,
+              purpose: true,
+              requestedScopes: true,
+              duration: true,
+              createdAt: true,
+              doctor: { select: { specialization: true, user: { select: { email: true } } } },
+            },
+          })
+        : Promise.resolve([]),
+      canSee(CaregiverScope.REFERRALS)
+        ? this.prisma.referral.findMany({
+            where: {
+              patientId: patient.id,
+              status: 'PENDING',
+            },
+            select: {
+              id: true,
+              clinicalReason: true,
+              priority: true,
+              createdAt: true,
+              receivingHospital: { select: { name: true } },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const actionItems: Array<{
@@ -873,14 +1137,36 @@ export class PatientHealthIntelligenceService {
 
   /**
    * Feature 7: Personal Document Organization
+   * Caregivers require DOCUMENTS, or LAB_REPORTS/INSURANCE when accessing those specific categories.
    */
   async getOrganizedDocuments(user: any, category?: string, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const normalizedCategory = category ? category.trim().toUpperCase() : undefined;
+    let requiredDocScopes: CaregiverScope[] = [
+      CaregiverScope.DOCUMENTS,
+      CaregiverScope.LAB_REPORTS,
+      CaregiverScope.INSURANCE,
+    ];
+    if (normalizedCategory === 'LAB_REPORT') {
+      requiredDocScopes = [CaregiverScope.DOCUMENTS, CaregiverScope.LAB_REPORTS];
+    } else if (normalizedCategory === 'INSURANCE') {
+      requiredDocScopes = [CaregiverScope.DOCUMENTS, CaregiverScope.INSURANCE];
+    } else if (normalizedCategory) {
+      requiredDocScopes = [CaregiverScope.DOCUMENTS];
+    }
 
-    const documents = await this.prisma.document.findMany({
+    const docsCtx = await this.resolveAuthorizedPatientContext(
+      user,
+      targetPatientId,
+      requiredDocScopes,
+      'ANY',
+    );
+    const { patient, isCaregiverDelegated, isDoctorConsented } = docsCtx;
+    const canSeeDocScope = this.buildScopeVisibilityChecker(docsCtx);
+
+    const rawDocuments = await this.prisma.document.findMany({
       where: {
         patientId: patient.id,
-        ...(category ? { category: category.toUpperCase() } : {}),
+        ...(normalizedCategory ? { category: normalizedCategory } : {}),
       },
       select: {
         id: true,
@@ -896,6 +1182,18 @@ export class PatientHealthIntelligenceService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    const documents =
+      isCaregiverDelegated || isDoctorConsented
+        ? rawDocuments.filter((doc) => {
+            const cat = (doc.category || '').toUpperCase();
+            return (
+              canSeeDocScope(CaregiverScope.DOCUMENTS) ||
+              (cat === 'LAB_REPORT' && canSeeDocScope(CaregiverScope.LAB_REPORTS)) ||
+              (cat === 'INSURANCE' && canSeeDocScope(CaregiverScope.INSURANCE))
+            );
+          })
+        : rawDocuments;
 
     const categorized: Record<string, any[]> = {
       PRESCRIPTION: [],
@@ -928,10 +1226,10 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 8: AI Health Timeline Summary
+   * Feature 8: AI Health Timeline Summary (Requires MEDICAL_RECORDS for caregivers)
    */
   async generateAiTimelineSummary(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const patient = await this.resolveAuthorizedPatient(user, targetPatientId, [CaregiverScope.MEDICAL_RECORDS]);
 
     try {
       const aiResult: any = await this.aiService.getTimelineSummary(user, patient.id, 'en');
@@ -955,14 +1253,19 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 9: Health Questions / Explanation Experience
+   * Feature 9: Health Questions / Explanation Experience (Requires MEDICAL_RECORDS or PRESCRIPTIONS for caregivers)
    */
   async explainHealthTerm(user: any, dto: ExplainHealthTermDto) {
     if (!dto.termOrQuestion || typeof dto.termOrQuestion !== 'string' || !dto.termOrQuestion.trim()) {
       throw new BadRequestException('Query term or question cannot be empty.');
     }
 
-    const patient = await this.resolveAuthorizedPatient(user, dto.targetPatientId);
+    const patient = await this.resolveAuthorizedPatient(
+      user,
+      dto.targetPatientId,
+      [CaregiverScope.MEDICAL_RECORDS, CaregiverScope.PRESCRIPTIONS],
+      'ANY',
+    );
 
     return {
       patientId: patient.id,
@@ -975,47 +1278,65 @@ export class PatientHealthIntelligenceService {
   }
 
   /**
-   * Feature 10: Personal Reminders
+   * Feature 10: Personal Reminders (Strictly filtered by CaregiverScope)
    */
   async getPersonalReminders(user: any, targetPatientId?: string) {
-    const patient = await this.resolveAuthorizedPatient(user, targetPatientId);
+    const remCtx = await this.resolveAuthorizedPatientContext(
+      user,
+      targetPatientId,
+      [
+        CaregiverScope.APPOINTMENTS,
+        CaregiverScope.MEDICAL_RECORDS,
+        CaregiverScope.PRESCRIPTIONS,
+        CaregiverScope.MEDICATION_REMINDERS,
+      ],
+      'ANY',
+    );
+    const { patient } = remCtx;
     const now = new Date();
+    const canSee = this.buildScopeVisibilityChecker(remCtx);
 
     const [appointments, careTasks, prescriptions] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where: {
-          patientId: patient.id,
-          appointmentDate: { gte: now },
-          status: 'SCHEDULED',
-        },
-        select: {
-          id: true,
-          appointmentDate: true,
-          reason: true,
-          doctor: { select: { user: { select: { email: true } } } },
-        },
-        take: 5,
-      }),
-      this.prisma.carePlanTask.findMany({
-        where: {
-          patientId: patient.id,
-          status: 'PENDING',
-        },
-        select: {
-          id: true,
-          title: true,
-          dueDate: true,
-        },
-        take: 5,
-      }),
-      this.prisma.prescription.findMany({
-        where: { patientId: patient.id },
-        select: {
-          id: true,
-          medications: { select: { medicineName: true, dosage: true, frequency: true } },
-        },
-        take: 5,
-      }),
+      canSee(CaregiverScope.APPOINTMENTS)
+        ? this.prisma.appointment.findMany({
+            where: {
+              patientId: patient.id,
+              appointmentDate: { gte: now },
+              status: 'SCHEDULED',
+            },
+            select: {
+              id: true,
+              appointmentDate: true,
+              reason: true,
+              doctor: { select: { user: { select: { email: true } } } },
+            },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      canSee(CaregiverScope.MEDICAL_RECORDS)
+        ? this.prisma.carePlanTask.findMany({
+            where: {
+              patientId: patient.id,
+              status: 'PENDING',
+            },
+            select: {
+              id: true,
+              title: true,
+              dueDate: true,
+            },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      canSee(CaregiverScope.PRESCRIPTIONS) || canSee(CaregiverScope.MEDICATION_REMINDERS)
+        ? this.prisma.prescription.findMany({
+            where: { patientId: patient.id },
+            select: {
+              id: true,
+              medications: { select: { medicineName: true, dosage: true, frequency: true } },
+            },
+            take: 5,
+          })
+        : Promise.resolve([]),
     ]);
 
     const reminders: Array<{
@@ -1123,21 +1444,31 @@ export class PatientHealthIntelligenceService {
 
   /**
    * Feature 12: Caregiver View Integration
+   * Supports CAREGIVER and linked PATIENT accounts (never clinical/admin staff).
+   * Enforces revokedAt: null, expiry, and exact CaregiverScope mapping (no PROFILE->vitals or APPOINTMENTS->carePlans).
    */
   async getCaregiverPatientView(user: any, targetPatientId: string) {
-    if (user.role !== UserRole.CAREGIVER) {
-      throw new ForbiddenException('Caregiver view is restricted exclusively to authenticated caregiver users.');
+    if (!isEligibleCaregiverRole(user?.role)) {
+      throw new ForbiddenException('Caregiver view is restricted to eligible delegated caregiver accounts.');
     }
 
+    const now = new Date();
     const access = await this.prisma.caregiverAccess.findFirst({
       where: {
         caregiverUserId: user.id,
         patientId: targetPatientId,
-        status: 'ACTIVE',
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        status: CaregiverStatus.ACTIVE,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       select: {
         id: true,
+        patientId: true,
+        caregiverUserId: true,
+        status: true,
+        duration: true,
+        revokedAt: true,
+        expiresAt: true,
         relationshipType: true,
         grantedScopes: true,
         patient: {
@@ -1151,31 +1482,41 @@ export class PatientHealthIntelligenceService {
       },
     });
 
-    if (!access) {
-      throw new ForbiddenException('Caregiver Access Denied: No active delegated permissions found for this patient.');
+    const parsedScopes = validateCaregiverAccessRecord(access, [], {
+      now,
+      targetPatientId,
+      expectedActorId: user.id,
+    });
+    const scopes = Array.from(parsedScopes);
+    if (scopes.length === 0) {
+      throw new ForbiddenException('Caregiver Access Denied: No valid recognized permission scopes were granted.');
     }
-
-    const scopes = access.grantedScopes ? access.grantedScopes.split(',').map((s) => s.trim().toUpperCase()) : [];
 
     const overview = await this.getOverview(user, targetPatientId);
 
+    const safePatient = access!.patient || { id: targetPatientId, fullName: 'Patient' };
     const caregiverView: any = {
-      patientProfile: access.patient,
-      delegatedRelationship: access.relationshipType,
+      patientProfile: parsedScopes.has(CaregiverScope.PROFILE)
+        ? safePatient
+        : { id: safePatient.id, fullName: safePatient.fullName },
+      delegatedRelationship: access!.relationshipType,
       activeScopes: scopes,
-      appointments: scopes.includes('APPOINTMENTS') ? overview.upcomingAppointments : null,
-      prescriptions: scopes.includes('PRESCRIPTIONS') ? overview.activePrescriptions : null,
-      vitals: scopes.includes('MEDICAL_RECORDS') || scopes.includes('PROFILE') ? overview.recentVitals : null,
-      carePlanTasks: scopes.includes('CARE_PLANS') || scopes.includes('APPOINTMENTS') ? overview.activeCareTasks : null,
-      documents: scopes.includes('DOCUMENTS') || scopes.includes('LAB_REPORTS') ? overview.recentDocuments : null,
+      appointments: parsedScopes.has(CaregiverScope.APPOINTMENTS) ? overview.upcomingAppointments : null,
+      prescriptions: parsedScopes.has(CaregiverScope.PRESCRIPTIONS) ? overview.activePrescriptions : null,
+      vitals: parsedScopes.has(CaregiverScope.MEDICAL_RECORDS) ? overview.recentVitals : null,
+      carePlanTasks: parsedScopes.has(CaregiverScope.MEDICAL_RECORDS) ? overview.activeCareTasks : null,
+      documents:
+        parsedScopes.has(CaregiverScope.DOCUMENTS) || parsedScopes.has(CaregiverScope.LAB_REPORTS)
+          ? overview.recentDocuments
+          : null,
     };
 
     await this.auditService.log({
       actorId: user.id,
-      role: 'CAREGIVER',
+      role: user.role,
       action: 'CAREGIVER_PATIENT_VIEW_ACCESSED',
       resource: `PATIENT:${targetPatientId}`,
-      details: `Caregiver accessed patient view under granted scopes: ${access.grantedScopes}`,
+      details: `Caregiver accessed patient view under valid granted scopes: [${scopes.join(', ')}]`,
     });
 
     return caregiverView;

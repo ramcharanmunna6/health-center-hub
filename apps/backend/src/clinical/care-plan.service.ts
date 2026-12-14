@@ -9,6 +9,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ConsentService } from '../consent/consent.service';
 import { CaregiversService } from '../caregivers/caregivers.service';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { ConsentScope } from '../common/enums/consent-scope.enum';
+import { authorizeDelegatedCaregiverAccess } from '../common/auth/caregiver-authorization.util';
+import { authorizeDoctorHospitalConsent } from '../common/auth/doctor-consent.util';
 
 export type CarePlanStatus = 'DRAFT' | 'PROPOSED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
 export type TaskCategory = 'MONITORING' | 'MEDICATION' | 'LIFESTYLE' | 'FOLLOW_UP' | 'REFERRAL';
@@ -61,66 +65,61 @@ export class CarePlanService {
     actorHospitalId?: string,
   ): Promise<void> {
     // 1. Cross-hospital tenant boundary check
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER') {
+    if (actorRole !== 'SYSTEM_ADMIN' && actorRole !== 'PATIENT' && actorRole !== 'CAREGIVER' && actorRole !== 'DOCTOR') {
+      if (!actorHospitalId) {
+        throw new ForbiddenException('Hospital ownership context is required for care plan access.');
+      }
       if (actorHospitalId !== hospitalId) {
         throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
       }
     }
 
-    // 2. Patient role check
+    // 2. Patient role check (self-access or explicitly delegated caregiver relationship)
     if (actorRole === 'PATIENT') {
+      let ownPatientId: string | null = null;
       try {
         const p = await this.prisma.patient.findUnique({ where: { userId: actorId } });
-        const matchedId = p ? p.id : actorId;
-        if (matchedId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify care plans belonging to another patient.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        if (actorId !== patientId) {
-          throw new ForbiddenException('Patients cannot view or modify care plans belonging to another patient.');
-        }
+        ownPatientId = p ? p.id : null;
+      } catch {
+        ownPatientId = null;
       }
+      if (ownPatientId === patientId) {
+        return;
+      }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        actorId,
+        actorRole,
+        patientId,
+        [CaregiverScope.MEDICAL_RECORDS],
+        { matchMode: 'ALL' },
+      );
       return;
     }
 
-    // 3. Caregiver role check
+    // 3. Caregiver role check (strict centralized validation: ACTIVE, revokedAt: null, expiry, exact MEDICAL_RECORDS scope)
     if (actorRole === 'CAREGIVER') {
-      try {
-        const cg = await this.prisma.caregiverAccess.findFirst({
-          where: {
-            patientId,
-            caregiverUserId: actorId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!cg || (!cg.grantedScopes.includes('MEDICAL_RECORDS') && !cg.grantedScopes.includes('APPOINTMENTS'))) {
-          throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or APPOINTMENTS scope.');
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException('Caregiver does not have active delegated MEDICAL_RECORDS or APPOINTMENTS scope.');
-      }
+      await authorizeDelegatedCaregiverAccess(
+        this.prisma,
+        actorId,
+        actorRole,
+        patientId,
+        [CaregiverScope.MEDICAL_RECORDS],
+        { matchMode: 'ALL' },
+      );
       return;
     }
 
-    // 4. Doctor role check (Requires active consent)
+    // 4. Doctor role check (Requires active, non-revoked, non-expired consent with MEDICAL_RECORDS scope)
     if (actorRole === 'DOCTOR') {
-      try {
-        const consent = await this.prisma.consent.findFirst({
-          where: {
-            patientId,
-            requestingHospitalId: hospitalId,
-            status: 'ACTIVE',
-          },
-        });
-        if (!consent) {
-          throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-        }
-      } catch (err) {
-        if (err instanceof ForbiddenException) throw err;
-        throw new ForbiddenException(`Doctor access denied. Patient "${patientId}" has not granted active consent to hospital "${hospitalId}".`);
-      }
+      await authorizeDoctorHospitalConsent(this.prisma, {
+        patientId,
+        hospitalId,
+        actorId,
+        actorHospitalId,
+        requiredScopes: [ConsentScope.MEDICAL_RECORDS],
+        matchMode: 'ALL',
+      });
       return;
     }
 
@@ -156,6 +155,9 @@ export class CarePlanService {
     actorRole: string,
     actorHospitalId?: string,
   ) {
+    if (actorRole === 'CAREGIVER') {
+      throw new ForbiddenException('Caregivers cannot propose clinical care plans.');
+    }
     await this.verifyPatientAccess(dto.patientId, dto.hospitalId, actorId, actorRole, actorHospitalId);
     this.validateSanitization(dto.title, 'Title');
     this.validateSanitization(dto.description, 'Description');

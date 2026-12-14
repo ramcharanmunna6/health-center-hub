@@ -59,25 +59,25 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
   return (
     <aside
       aria-label="Accessibility Toolbar"
-      className="bg-slate-900 text-slate-100 border-b border-slate-800 px-4 py-2 text-xs"
+      className="bg-slate-50 text-slate-700 border-b border-slate-200 px-4 py-1.5 text-xs"
     >
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center space-x-2 font-bold text-teal-400">
-          <Eye className="w-4 h-4" />
-          <span>Accessibility & Privacy Controls</span>
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center space-x-2 font-medium text-slate-600">
+          <Eye className="w-3.5 h-3.5 text-emerald-700" />
+          <span>Accessibility & Privacy</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {/* High Contrast Toggle */}
           <button
             type="button"
             onClick={toggleHighContrast}
             aria-pressed={highContrast}
             aria-label="Toggle High Contrast Mode"
-            className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg border font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
+            className={`min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-md border font-medium flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
               highContrast
-                ? 'bg-yellow-400 text-slate-950 border-yellow-300 font-extrabold'
-                : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -89,7 +89,7 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
             type="button"
             onClick={cycleFontSize}
             aria-label={`Change font size (currently ${fontSize})`}
-            className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 font-semibold flex items-center space-x-1.5 hover:bg-slate-700 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400"
+            className="min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-md bg-white text-slate-700 border border-slate-200 font-medium flex items-center space-x-1.5 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400"
           >
             <Type className="w-3.5 h-3.5" />
             <span className="capitalize">Text: {fontSize}</span>
@@ -101,14 +101,14 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
             onClick={togglePrivacy}
             aria-pressed={privacyMode}
             aria-label="Toggle Privacy Mode"
-            className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg border font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
+            className={`min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-md border font-medium flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
               privacyMode
-                ? 'bg-purple-600 text-white border-purple-400 shadow-md shadow-purple-600/30'
-                : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
             }`}
           >
             <Lock className="w-3.5 h-3.5" />
-            <span>Privacy Mode: {privacyMode ? 'ON' : 'OFF'}</span>
+            <span>Privacy: {privacyMode ? 'ON' : 'OFF'}</span>
           </button>
 
           {/* Low Literacy Mode Toggle */}
@@ -118,10 +118,10 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
               onClick={() => onLowLiteracyToggle(!isLowLiteracy)}
               aria-pressed={isLowLiteracy}
               aria-label="Toggle Easy View Low Literacy Mode"
-              className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg border font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
+              className={`min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-md border font-medium flex items-center space-x-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400 ${
                 isLowLiteracy
-                  ? 'bg-emerald-600 text-white border-emerald-400'
-                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -134,7 +134,7 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
             type="button"
             onClick={() => speakToScreenReader('Accessibility toolbar active. All accessibility features enabled.')}
             aria-label="Test screen reader speech announcement"
-            className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400"
+            className="min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-md bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400"
             title="Screen Reader Test"
           >
             <Volume2 className="w-3.5 h-3.5" />

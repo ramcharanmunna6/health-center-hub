@@ -8,14 +8,17 @@ import {
   Res,
   HttpCode,
   HttpStatus,
+  SetMetadata,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { setAuthCookie, clearAuthCookie } from './auth-cookie.util';
+import { RateLimiterGuard, RATE_LIMIT_KEY } from '../common/guards/rate-limiter.guard';
 
 @ApiTags('Authentication')
 @Controller('v1/auth')
@@ -23,6 +26,8 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(RateLimiterGuard)
+  @SetMetadata(RATE_LIMIT_KEY, { maxRequests: 5, windowMs: 60 * 1000 })
   @ApiOperation({ summary: 'Register a new Patient, Doctor, Hospital Staff, or Admin' })
   @ApiResponse({ status: 201, description: 'User registered successfully; HttpOnly session cookie set' })
   @ApiResponse({ status: 400, description: 'Validation error' })
@@ -35,6 +40,8 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(RateLimiterGuard)
+  @SetMetadata(RATE_LIMIT_KEY, { maxRequests: 10, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate user and set HttpOnly session cookie' })
   @ApiResponse({ status: 200, description: 'Login successful; HttpOnly session cookie set' })
@@ -66,14 +73,20 @@ export class AuthController {
   }
 
   @Post('forgot-password')
-  @ApiOperation({ summary: 'Request password reset token (account-enumeration protected)' })
-  async forgotPassword(@Body() body: { email: string }) {
+  @UseGuards(RateLimiterGuard)
+  @SetMetadata(RATE_LIMIT_KEY, { maxRequests: 5, windowMs: 60 * 1000 })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request password reset link via email (account-enumeration protected)' })
+  async forgotPassword(@Body() body: ForgotPasswordDto) {
     return this.authService.requestPasswordReset(body.email);
   }
 
   @Post('reset-password')
-  @ApiOperation({ summary: 'Reset user password using short-lived reset token' })
-  async resetPassword(@Body() body: { token: string; newPassword: string }) {
+  @UseGuards(RateLimiterGuard)
+  @SetMetadata(RATE_LIMIT_KEY, { maxRequests: 5, windowMs: 60 * 1000 })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset user password using single-use short-lived reset token' })
+  async resetPassword(@Body() body: ResetPasswordDto) {
     return this.authService.resetPassword(body.token, body.newPassword);
   }
 }

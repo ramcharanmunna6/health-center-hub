@@ -4,17 +4,28 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { EmailService } from '../notifications/email.service';
 import { InviteCaregiverDto } from './dto/invite-caregiver.dto';
+import { ActivateCaregiverDto } from './dto/activate-caregiver.dto';
 import { UpdateCaregiverScopesDto } from './dto/update-caregiver-scopes.dto';
 import { UserRole } from '../common/enums/user-role.enum';
 import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
 import { CaregiverStatus } from '../common/enums/caregiver-status.enum';
 import { NotificationType } from '../common/enums/notification-type.enum';
+import {
+  isEligibleCaregiverRole,
+  validateCaregiverAccessRecord,
+} from '../common/auth/caregiver-authorization.util';
 import * as crypto from 'crypto';
+
+const INVITATION_TOKEN_HEX_REGEX = /^[a-f0-9]{64}$/;
 
 @Injectable()
 export class CaregiversService {
@@ -22,7 +33,38 @@ export class CaregiversService {
     private prisma: PrismaService,
     private auditService: AuditService,
     private notificationsService: NotificationsService,
+    @Optional() private emailService?: EmailService,
   ) {}
+
+  private hashInvitationToken(rawToken: string): string {
+    return crypto.createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  private maskEmail(email: string | null | undefined): string {
+    if (!email || !email.includes('@')) return '***';
+    const [local, domain] = email.split('@');
+    return `${local.slice(0, 2)}***@${domain}`;
+  }
+
+  private validatePasswordStrength(password: string) {
+    if (!password || password.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters long.');
+    }
+    if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+      throw new BadRequestException('Password must contain both letters and numbers.');
+    }
+  }
+
+  private computeAccessExpiry(duration: string | undefined, customExpiresAt?: string): Date | null {
+    const now = new Date();
+    const effective = duration || '7_DAYS';
+    if (effective === '1_DAY') return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    if (effective === '7_DAYS') return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    if (effective === '30_DAYS') return new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    if (effective === 'CUSTOM' && customExpiresAt) return new Date(customExpiresAt);
+    if (effective === 'UNTIL_REVOKED') return null;
+    return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
 
   /**
    * Patient invites a caregiver.
@@ -41,122 +83,433 @@ export class CaregiversService {
       throw new NotFoundException('Patient record not found for active user');
     }
 
-    // Find target caregiver user by email or phone
-    let caregiverUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: dto.emailOrPhone.toLowerCase() },
-          { patient: { phone: dto.emailOrPhone } },
-        ],
-      },
-      include: { patient: true },
-    });
-
-    // If caregiver account does not exist, create a pending caregiver user account
-    if (!caregiverUser) {
-      const isEmail = dto.emailOrPhone.includes('@');
-      const email = isEmail ? dto.emailOrPhone.toLowerCase() : `caregiver_${Date.now()}@placeholder.local`;
-      
-      const randomPassword = crypto.randomBytes(16).toString('hex');
-      caregiverUser = await this.prisma.user.create({
-        data: {
-          email,
-          passwordHash: randomPassword,
-          role: UserRole.CAREGIVER,
-        },
-        include: { patient: true },
-      });
+    const rawContact = (dto.email || dto.emailOrPhone || '').trim();
+    if (!rawContact) {
+      throw new BadRequestException('Caregiver email address is required.');
     }
 
-    // Prevent self-invitation
-    if (caregiverUser.id === user.id) {
+    const isPhoneOnly = /^\+?[0-9\s()-]{7,20}$/.test(rawContact) && !rawContact.includes('@');
+    if (!isPhoneOnly && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawContact)) {
+      throw new BadRequestException('Please provide a valid caregiver email address.');
+    }
+
+    const normalizedEmail = isPhoneOnly ? null : rawContact.toLowerCase();
+    const normalizedPhone = isPhoneOnly ? rawContact.replace(/[\s()-]/g, '') : null;
+
+    if (normalizedEmail && user.email && normalizedEmail === user.email.toLowerCase()) {
       throw new BadRequestException('Patients cannot invite themselves as caregivers.');
     }
 
-    // Prevent duplicate active/pending invitations for the same patient-caregiver pair
-    const existingAccess = await this.prisma.caregiverAccess.findFirst({
-      where: {
-        patientId: patient.id,
-        caregiverUserId: caregiverUser.id,
-        status: { in: [CaregiverStatus.PENDING, CaregiverStatus.ACTIVE] },
-      },
+    // Check if an existing user matches this email or phone
+    const existingUser = await this.prisma.user.findFirst({
+      where: normalizedEmail
+        ? { email: normalizedEmail }
+        : {
+            OR: [
+              { email: rawContact.toLowerCase() },
+              {
+                patient: {
+                  phone: {
+                    in: Array.from(new Set([rawContact, normalizedPhone].filter(Boolean) as string[])),
+                  },
+                },
+              },
+            ],
+          },
+      include: { patient: true },
     });
 
-    if (existingAccess) {
-      throw new ConflictException('An active or pending caregiver access relationship already exists for this user.');
+    if (existingUser && existingUser.id === user.id) {
+      throw new BadRequestException('Patients cannot invite themselves as caregivers.');
     }
 
-    // Calculate expiration date based on duration
+    if (existingUser && !isEligibleCaregiverRole(existingUser.role)) {
+      throw new BadRequestException(
+        'Medical staff and hospital administrator accounts cannot be invited as delegated caregivers. Please use a personal email address.',
+      );
+    }
+
+    // Auto-expire elapsed pending invitations and elapsed time-bounded active relationships before duplicate checks
     const now = new Date();
-    let expiresAt: Date | null = null;
-    const duration = dto.duration || '7_DAYS';
-
-    if (duration === '1_DAY') {
-      expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    } else if (duration === '7_DAYS') {
-      expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    } else if (duration === '30_DAYS') {
-      expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    } else if (duration === 'CUSTOM' && dto.customExpiresAt) {
-      expiresAt = new Date(dto.customExpiresAt);
-    } else if (duration === 'UNTIL_REVOKED') {
-      expiresAt = null;
-    } else {
-      expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days default
+    const orClauses: any[] = [];
+    if (normalizedEmail) {
+      orClauses.push({ invitationEmail: normalizedEmail });
+    }
+    if (normalizedPhone) {
+      orClauses.push({ invitationPhone: normalizedPhone });
+      if (rawContact !== normalizedPhone) {
+        orClauses.push({ invitationPhone: rawContact });
+      }
+    }
+    if (existingUser) {
+      orClauses.push({ caregiverUserId: existingUser.id });
+      if (existingUser.email) {
+        orClauses.push({ invitationEmail: existingUser.email.toLowerCase() });
+      }
     }
 
-    const invitationToken = crypto.randomBytes(24).toString('hex');
+    const duplicateWhere: any = {
+      patientId: patient.id,
+      status: { in: [CaregiverStatus.PENDING, CaregiverStatus.ACTIVE] },
+      ...(orClauses.length > 0 ? { OR: orClauses } : {}),
+    };
 
-    const caregiverAccess = await this.prisma.caregiverAccess.create({
-      data: {
-        patientId: patient.id,
-        caregiverUserId: caregiverUser.id,
-        invitedByUserId: user.id,
-        relationshipType: dto.relationshipType,
-        status: CaregiverStatus.PENDING,
-        grantedScopes: dto.grantedScopes.join(','),
-        duration,
-        invitationEmail: dto.emailOrPhone,
-        invitationToken,
-        expiresAt,
-      },
-      include: {
-        patient: true,
-        caregiverUser: true,
-      },
-    });
+    const rawCandidates =
+      typeof this.prisma.caregiverAccess.findMany === 'function'
+        ? await this.prisma.caregiverAccess.findMany({ where: duplicateWhere })
+        : null;
+    const existingCandidates = Array.isArray(rawCandidates)
+      ? rawCandidates
+      : [await this.prisma.caregiverAccess.findFirst({ where: duplicateWhere })].filter(Boolean);
 
-    // Notify caregiver user
-    await this.notificationsService.createNotification({
-      userId: caregiverUser.id,
-      title: `Caregiver Invitation from ${patient.fullName}`,
-      message: `${patient.fullName} has invited you as a caregiver (${dto.relationshipType}) with access to [${dto.grantedScopes.join(', ')}].`,
-      type: NotificationType.CAREGIVER_INVITATION,
-    });
+    for (const existingAccess of existingCandidates) {
+      const isExpiredPending =
+        existingAccess.status === CaregiverStatus.PENDING &&
+        existingAccess.invitationExpiresAt &&
+        existingAccess.invitationExpiresAt <= now;
+      const isExpiredActive =
+        existingAccess.status === CaregiverStatus.ACTIVE &&
+        existingAccess.expiresAt &&
+        existingAccess.expiresAt <= now;
 
-    // Audit log
+      if (isExpiredPending || isExpiredActive) {
+        await this.prisma.caregiverAccess.update({
+          where: { id: existingAccess.id },
+          data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+        });
+      } else {
+        throw new ConflictException(
+          'An active or pending caregiver access relationship already exists for this user.',
+        );
+      }
+    }
+
+    const duration = dto.duration || '7_DAYS';
+    const expiresAt = this.computeAccessExpiry(duration, dto.customExpiresAt);
+    const invitationExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000); // 24-hour token expiry
+
+    const rawToken = crypto.randomBytes(32).toString('hex'); // 256-bit entropy
+    const tokenHash = this.hashInvitationToken(rawToken);
+
+    let caregiverAccess: any;
+    try {
+      caregiverAccess = await this.prisma.caregiverAccess.create({
+        data: {
+          patientId: patient.id,
+          caregiverUserId: existingUser ? existingUser.id : null,
+          invitedByUserId: user.id,
+          relationshipType: dto.relationshipType,
+          status: CaregiverStatus.PENDING,
+          grantedScopes: dto.grantedScopes.join(','),
+          duration,
+          invitationEmail: normalizedEmail,
+          invitationPhone: normalizedPhone,
+          invitationToken: tokenHash,
+          invitationExpiresAt,
+          expiresAt,
+        },
+        include: {
+          patient: true,
+          caregiverUser: {
+            select: { id: true, email: true, role: true },
+          },
+        },
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException(
+          'An active or pending caregiver access relationship already exists for this user.',
+        );
+      }
+      throw err;
+    }
+
+    if (existingUser) {
+      await this.notificationsService.createNotification({
+        userId: existingUser.id,
+        title: `Caregiver Invitation from ${patient.fullName}`,
+        message: `${patient.fullName} has invited you as a caregiver (${dto.relationshipType}) with access to [${dto.grantedScopes.join(', ')}].`,
+        type: NotificationType.CAREGIVER_INVITATION,
+      });
+    }
+
+    const emailDelivery =
+      normalizedEmail && this.emailService
+        ? await this.emailService.sendCaregiverInvitationEmail({
+            toEmail: normalizedEmail,
+            patientName: patient.fullName,
+            relationshipType: dto.relationshipType,
+            grantedScopes: dto.grantedScopes,
+            expiresAt: invitationExpiresAt,
+            rawToken,
+          })
+        : { delivered: false, provider: 'disabled' as const, reason: 'No email address or email service configured.' };
+
     await this.auditService.log({
       actorId: user.id,
       role: user.role,
       action: 'CAREGIVER_INVITED',
       resource: `CAREGIVER_ACCESS:${caregiverAccess.id}`,
-      details: `Patient ${patient.id} invited caregiver ${caregiverUser.id} (${dto.relationshipType}) with scopes [${dto.grantedScopes.join(', ')}]`,
+      details: `Patient ${patient.id} invited caregiver (${dto.relationshipType}) for ${this.maskEmail(normalizedEmail)} with scopes [${dto.grantedScopes.join(', ')}]`,
     });
 
-    return caregiverAccess;
+    const { invitationToken: _omittedTokenHash, ...safeAccess } = caregiverAccess as any;
+    return {
+      ...safeAccess,
+      emailDelivery,
+    };
   }
 
   /**
-   * Caregiver accepts a pending invitation.
+   * Validate an invitation token from the caregiver activation link without mutating state.
    */
-  async acceptInvitation(caregiverUser: any, invitationTokenOrId: string) {
+  async validateInvitationToken(rawToken: string) {
+    const trimmed = typeof rawToken === 'string' ? rawToken.trim() : '';
+    if (!INVITATION_TOKEN_HEX_REGEX.test(trimmed)) {
+      throw new BadRequestException('Invalid invitation token format.');
+    }
+
+    const tokenHash = this.hashInvitationToken(trimmed);
+    const access = await this.prisma.caregiverAccess.findFirst({
+      where: { invitationToken: tokenHash },
+      include: { patient: { select: { fullName: true } } },
+    });
+
+    if (!access) {
+      throw new NotFoundException('This caregiver invitation link is invalid or has already been used.');
+    }
+
+    if (access.status === CaregiverStatus.REVOKED) {
+      throw new BadRequestException('This caregiver invitation has been revoked by the patient.');
+    }
+    if (access.status === CaregiverStatus.DECLINED) {
+      throw new BadRequestException('This caregiver invitation was declined.');
+    }
+    if (access.status === CaregiverStatus.ACTIVE) {
+      throw new BadRequestException('This caregiver invitation has already been accepted.');
+    }
+    if (
+      access.status === CaregiverStatus.EXPIRED ||
+      (access.invitationExpiresAt && access.invitationExpiresAt <= new Date())
+    ) {
+      if (access.status === CaregiverStatus.PENDING) {
+        await this.prisma.caregiverAccess.update({
+          where: { id: access.id },
+          data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+        });
+      }
+      throw new BadRequestException('This caregiver invitation has expired. Please ask the patient to send a new one.');
+    }
+
+    const existingUser = access.invitationEmail
+      ? await this.prisma.user.findFirst({ where: { email: access.invitationEmail.toLowerCase() } })
+      : null;
+
+    return {
+      valid: true,
+      patientName: access.patient?.fullName || 'Patient',
+      relationshipType: access.relationshipType,
+      grantedScopes: access.grantedScopes.split(',').filter(Boolean),
+      duration: access.duration,
+      invitationExpiresAt: access.invitationExpiresAt,
+      maskedEmail: this.maskEmail(access.invitationEmail),
+      requiresExistingLogin: Boolean(existingUser),
+    };
+  }
+
+  /**
+   * Atomically activate a caregiver invitation: creates a new CAREGIVER user (with bcrypt password)
+   * or links an authenticated existing user matching the invited email.
+   */
+  async activateInvitation(dto: ActivateCaregiverDto, authenticatedUser?: any) {
+    const trimmedToken = typeof dto?.token === 'string' ? dto.token.trim() : '';
+    if (!INVITATION_TOKEN_HEX_REGEX.test(trimmedToken)) {
+      throw new BadRequestException('Invalid invitation token format.');
+    }
+
+    const tokenHash = this.hashInvitationToken(trimmedToken);
+    const access = await this.prisma.caregiverAccess.findFirst({
+      where: { invitationToken: tokenHash },
+      include: { patient: true },
+    });
+
+    if (!access) {
+      throw new NotFoundException('This caregiver invitation link is invalid or has already been used.');
+    }
+
+    if (access.status === CaregiverStatus.REVOKED) {
+      throw new BadRequestException('This caregiver invitation has been revoked by the patient.');
+    }
+    if (access.status !== CaregiverStatus.PENDING) {
+      throw new BadRequestException('This caregiver invitation is no longer pending.');
+    }
+    const now = new Date();
+    if (access.invitationExpiresAt && access.invitationExpiresAt <= now) {
+      await this.prisma.caregiverAccess.update({
+        where: { id: access.id },
+        data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+      });
+      throw new BadRequestException('This caregiver invitation has expired.');
+    }
+
+    if (!access.invitationEmail) {
+      throw new BadRequestException('This invitation does not have an associated email address.');
+    }
+
+    const targetEmail = access.invitationEmail.toLowerCase();
+    const existingUser = await this.prisma.user.findFirst({
+      where: { email: targetEmail },
+    });
+
+    let passwordHash: string | null = null;
+    if (existingUser) {
+      if (!isEligibleCaregiverRole(existingUser.role)) {
+        throw new ForbiddenException(
+          'Medical staff and hospital administrator accounts cannot act as delegated caregivers.',
+        );
+      }
+      if (!authenticatedUser) {
+        throw new UnauthorizedException({
+          statusCode: 401,
+          errorCode: 'EXISTING_ACCOUNT_LOGIN_REQUIRED',
+          message:
+            'An account with this email already exists. Please sign in with your existing account to accept this caregiver invitation.',
+        });
+      }
+      if (authenticatedUser.email?.toLowerCase() !== targetEmail) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          errorCode: 'INVITATION_EMAIL_MISMATCH',
+          message: 'The currently signed-in account does not match the invited caregiver email address.',
+        });
+      }
+    } else {
+      if (!dto.fullName || !dto.fullName.trim()) {
+        throw new BadRequestException('Full name is required to activate your caregiver account.');
+      }
+      this.validatePasswordStrength(dto.password || '');
+      passwordHash = await bcrypt.hash(dto.password!, 10);
+    }
+
+    const runInTx = this.prisma.$transaction
+      ? (cb: any) => this.prisma.$transaction(cb)
+      : (cb: any) => cb(this.prisma);
+
+    let result: { targetUser: any; accessExpiresAt: Date | null };
+    try {
+      result = await runInTx(async (tx: any) => {
+        let targetUser = existingUser;
+        if (!targetUser) {
+          targetUser = await tx.user.create({
+            data: {
+              email: targetEmail,
+              passwordHash: passwordHash!,
+              role: UserRole.CAREGIVER,
+            },
+          });
+        }
+
+        const accessExpiresAt = this.computeAccessExpiry(access.duration || undefined);
+
+        // Atomic single-use claim: only succeeds if status is still PENDING and tokenHash still matches
+        const claimed = tx.caregiverAccess.updateMany
+          ? await tx.caregiverAccess.updateMany({
+              where: {
+                id: access.id,
+                status: CaregiverStatus.PENDING,
+                invitationToken: tokenHash,
+              },
+              data: {
+                status: CaregiverStatus.ACTIVE,
+                caregiverUserId: targetUser.id,
+                caregiverName: dto.fullName?.trim() || targetUser.email,
+                grantedAt: now,
+                expiresAt: accessExpiresAt,
+                invitationToken: null,
+              },
+            })
+          : { count: 1 };
+
+        if (claimed.count === 0) {
+          throw new ConflictException('This invitation has already been accepted or revoked.');
+        }
+
+        if (!tx.caregiverAccess.updateMany) {
+          await tx.caregiverAccess.update({
+            where: { id: access.id },
+            data: {
+              status: CaregiverStatus.ACTIVE,
+              caregiverUserId: targetUser.id,
+              caregiverName: dto.fullName?.trim() || targetUser.email,
+              grantedAt: now,
+              expiresAt: accessExpiresAt,
+              invitationToken: null,
+            },
+          });
+        }
+
+        return { targetUser, accessExpiresAt };
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException(
+          'An active or pending caregiver access relationship already exists for this patient and caregiver.',
+        );
+      }
+      throw err;
+    }
+
+    await this.notificationsService.createNotification({
+      userId: access.patient.userId,
+      title: 'Caregiver Access Activated',
+      message: `${dto.fullName?.trim() || this.maskEmail(targetEmail)} accepted your caregiver invitation. Delegated access is now active.`,
+      type: NotificationType.CAREGIVER_INVITATION_ACCEPTED,
+    });
+
+    await this.auditService.log({
+      actorId: result.targetUser.id,
+      role: result.targetUser.role,
+      action: 'CAREGIVER_INVITATION_ACCEPTED',
+      resource: `CAREGIVER_ACCESS:${access.id}`,
+      details: `Caregiver ${result.targetUser.id} activated invitation from Patient ${access.patientId}`,
+    });
+
+    await this.auditService.log({
+      actorId: result.targetUser.id,
+      role: result.targetUser.role,
+      action: 'CAREGIVER_ACCESS_GRANTED',
+      resource: `CAREGIVER_ACCESS:${access.id}`,
+      details: `Delegated access active for scopes [${access.grantedScopes}]`,
+    });
+
+    return {
+      message: 'Caregiver invitation accepted and account activated.',
+      user: {
+        id: result.targetUser.id,
+        email: result.targetUser.email,
+        role: result.targetUser.role,
+      },
+      accessId: access.id,
+    };
+  }
+
+  /**
+   * Caregiver accepts a pending invitation using a valid 64-char hex invitation token.
+   * Database ID fallback is strictly prohibited. Preserves existing roles and passwords.
+   */
+  async acceptInvitation(caregiverUser: any, rawToken: string) {
+    if (!isEligibleCaregiverRole(caregiverUser?.role)) {
+      throw new ForbiddenException('Medical staff and hospital administrator accounts cannot act as delegated caregivers.');
+    }
+    const trimmedToken = typeof rawToken === 'string' ? rawToken.trim() : '';
+    if (!INVITATION_TOKEN_HEX_REGEX.test(trimmedToken)) {
+      throw new BadRequestException('Invalid invitation token format.');
+    }
+    const tokenHash = this.hashInvitationToken(trimmedToken);
+
     const access = await this.prisma.caregiverAccess.findFirst({
       where: {
-        OR: [
-          { invitationToken: invitationTokenOrId },
-          { id: invitationTokenOrId },
-        ],
-        caregiverUserId: caregiverUser.id,
+        invitationToken: tokenHash,
       },
       include: { patient: true },
     });
@@ -165,36 +518,77 @@ export class CaregiversService {
       throw new NotFoundException('Caregiver invitation not found for active account.');
     }
 
+    const userEmail = caregiverUser.email?.toLowerCase();
+    const matchesUser =
+      (access.caregiverUserId && access.caregiverUserId === caregiverUser.id) ||
+      (access.invitationEmail && userEmail && access.invitationEmail.toLowerCase() === userEmail);
+
+    if (!matchesUser) {
+      throw new ForbiddenException('This caregiver invitation does not belong to the authenticated account.');
+    }
+
+    if (access.status === CaregiverStatus.REVOKED) {
+      throw new BadRequestException('Cannot accept a revoked caregiver invitation.');
+    }
     if (access.status !== CaregiverStatus.PENDING) {
       throw new BadRequestException(`Cannot accept invitation with status '${access.status}'.`);
     }
 
-    const runInTx = this.prisma.$transaction ? (cb: any) => this.prisma.$transaction(cb) : (cb: any) => cb(this.prisma);
-
-    const updated = await runInTx(async (tx: any) => {
-      const acc = await tx.caregiverAccess.update({
+    const now = new Date();
+    if (access.invitationExpiresAt && access.invitationExpiresAt <= now) {
+      await this.prisma.caregiverAccess.update({
         where: { id: access.id },
-        data: {
-          status: CaregiverStatus.ACTIVE,
-          grantedAt: new Date(),
-        },
+        data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
       });
+      throw new BadRequestException('This caregiver invitation has expired.');
+    }
 
-      // Update user role to CAREGIVER if unassigned or default PATIENT with no medical profile
-      if (caregiverUser.role === UserRole.PATIENT) {
-        const hasPatientProfile = await tx.patient.findUnique({ where: { userId: caregiverUser.id } });
-        if (!hasPatientProfile) {
-          await tx.user.update({
-            where: { id: caregiverUser.id },
-            data: { role: UserRole.CAREGIVER },
+    const runInTx = this.prisma.$transaction ? (cb: any) => this.prisma.$transaction(cb) : (cb: any) => cb(this.prisma);
+    const accessExpiresAt = this.computeAccessExpiry(access.duration || undefined);
+
+    let updated: any;
+    try {
+      updated = await runInTx(async (tx: any) => {
+        if (tx.caregiverAccess.updateMany) {
+          const claimed = await tx.caregiverAccess.updateMany({
+            where: {
+              id: access.id,
+              status: CaregiverStatus.PENDING,
+              invitationToken: tokenHash,
+            },
+            data: {
+              status: CaregiverStatus.ACTIVE,
+              caregiverUserId: caregiverUser.id,
+              grantedAt: now,
+              expiresAt: accessExpiresAt,
+              invitationToken: null,
+            },
           });
+          if (claimed.count === 0) {
+            throw new ConflictException('This invitation has already been accepted or revoked.');
+          }
+          return { ...access, status: CaregiverStatus.ACTIVE, grantedAt: now, expiresAt: accessExpiresAt, invitationToken: null };
         }
+        return tx.caregiverAccess.update({
+          where: { id: access.id },
+          data: {
+            status: CaregiverStatus.ACTIVE,
+            caregiverUserId: caregiverUser.id,
+            grantedAt: now,
+            expiresAt: accessExpiresAt,
+            invitationToken: null,
+          },
+        });
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException(
+          'An active or pending caregiver access relationship already exists for this patient and caregiver.',
+        );
       }
+      throw err;
+    }
 
-      return acc;
-    });
-
-    // Notify patient
     await this.notificationsService.createNotification({
       userId: access.patient.userId,
       title: `Caregiver Access Accepted`,
@@ -202,7 +596,6 @@ export class CaregiversService {
       type: NotificationType.CAREGIVER_INVITATION_ACCEPTED,
     });
 
-    // Audit log
     await this.auditService.log({
       actorId: caregiverUser.id,
       role: caregiverUser.role,
@@ -223,16 +616,20 @@ export class CaregiversService {
   }
 
   /**
-   * Caregiver declines a pending invitation.
+   * Caregiver declines a pending invitation by ID (for authenticated matching user).
    */
-  async declineInvitation(caregiverUser: any, invitationTokenOrId: string) {
+  async declineInvitation(caregiverUser: any, invitationId: string) {
+    if (!isEligibleCaregiverRole(caregiverUser?.role)) {
+      throw new ForbiddenException('Medical staff and hospital administrator accounts cannot act as delegated caregivers.');
+    }
+    const email = caregiverUser.email?.toLowerCase();
     const access = await this.prisma.caregiverAccess.findFirst({
       where: {
+        id: invitationId,
         OR: [
-          { invitationToken: invitationTokenOrId },
-          { id: invitationTokenOrId },
+          { caregiverUserId: caregiverUser.id },
+          ...(email ? [{ invitationEmail: email }] : []),
         ],
-        caregiverUserId: caregiverUser.id,
       },
       include: { patient: true },
     });
@@ -247,21 +644,32 @@ export class CaregiversService {
 
     return this.prisma.caregiverAccess.update({
       where: { id: access.id },
-      data: { status: CaregiverStatus.DECLINED },
+      data: { status: CaregiverStatus.DECLINED, invitationToken: null },
     });
   }
 
   /**
-   * Get pending invitations for caregiver.
+   * Get pending invitations for eligible caregiver account.
    */
   async getPendingInvitationsForCaregiver(caregiverUser: any) {
-    return this.prisma.caregiverAccess.findMany({
+    if (!isEligibleCaregiverRole(caregiverUser?.role)) {
+      throw new ForbiddenException('Medical staff and hospital administrator accounts cannot act as delegated caregivers.');
+    }
+    const now = new Date();
+    const email = caregiverUser.email?.toLowerCase();
+    const items = await this.prisma.caregiverAccess.findMany({
       where: {
-        caregiverUserId: caregiverUser.id,
         status: CaregiverStatus.PENDING,
+        OR: [
+          { caregiverUserId: caregiverUser.id },
+          ...(email ? [{ invitationEmail: email }] : []),
+        ],
       },
-      include: { patient: true },
+      include: { patient: { select: { id: true, fullName: true } } },
     });
+    return items
+      .filter((item) => !item.invitationExpiresAt || item.invitationExpiresAt > now)
+      .map(({ invitationToken: _omitted, ...safe }) => safe);
   }
 
   /**
@@ -286,16 +694,33 @@ export class CaregiversService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Dynamically flag expired items
     const now = new Date();
-    return caregiverAccesses.map((item) => {
-      const isExpired = item.expiresAt ? item.expiresAt <= now : false;
-      const effectiveStatus = isExpired && item.status === CaregiverStatus.ACTIVE ? CaregiverStatus.EXPIRED : item.status;
+    const expiredIds: string[] = [];
+    const mapped = caregiverAccesses.map((item) => {
+      const isAccessExpired = item.expiresAt ? item.expiresAt <= now : false;
+      const isInviteExpired = item.invitationExpiresAt ? item.invitationExpiresAt <= now : false;
+      const hasElapsed =
+        (isAccessExpired && item.status === CaregiverStatus.ACTIVE) ||
+        (isInviteExpired && item.status === CaregiverStatus.PENDING);
+      if (hasElapsed && item.id) {
+        expiredIds.push(item.id);
+      }
+      const effectiveStatus = hasElapsed ? CaregiverStatus.EXPIRED : item.status;
+      const { invitationToken: _omittedTokenHash, ...safeItem } = item as any;
       return {
-        ...item,
+        ...safeItem,
         status: effectiveStatus,
       };
     });
+
+    if (expiredIds.length > 0 && typeof this.prisma.caregiverAccess.updateMany === 'function') {
+      await this.prisma.caregiverAccess.updateMany({
+        where: { id: { in: expiredIds } },
+        data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+      });
+    }
+
+    return mapped;
   }
 
   /**
@@ -323,16 +748,18 @@ export class CaregiversService {
       data: {
         status: CaregiverStatus.REVOKED,
         revokedAt: new Date(),
+        invitationToken: null,
       },
     });
 
-    // Notify caregiver
-    await this.notificationsService.createNotification({
-      userId: access.caregiverUserId,
-      title: `Caregiver Access Revoked`,
-      message: `${patient.fullName} has revoked your delegated caregiver access.`,
-      type: NotificationType.CAREGIVER_ACCESS_REVOKED,
-    });
+    if (access.caregiverUserId) {
+      await this.notificationsService.createNotification({
+        userId: access.caregiverUserId,
+        title: `Caregiver Access Revoked`,
+        message: `${patient.fullName} has revoked your delegated caregiver access.`,
+        type: NotificationType.CAREGIVER_ACCESS_REVOKED,
+      });
+    }
 
     // Audit log
     await this.auditService.log({
@@ -366,11 +793,31 @@ export class CaregiversService {
       throw new NotFoundException('Caregiver access record not found.');
     }
 
-    if (access.status === CaregiverStatus.REVOKED) {
-      throw new BadRequestException('Cannot modify scopes on a revoked caregiver access relationship. Invite a new caregiver.');
+    if (
+      access.status === CaregiverStatus.REVOKED ||
+      access.status === CaregiverStatus.DECLINED ||
+      access.status === CaregiverStatus.EXPIRED
+    ) {
+      throw new BadRequestException(
+        `Cannot modify scopes on a ${access.status.toLowerCase()} caregiver access relationship. Send a new invitation instead.`,
+      );
     }
 
     const now = new Date();
+    if (
+      (access.status === CaregiverStatus.ACTIVE && access.expiresAt && access.expiresAt <= now) ||
+      (access.status === CaregiverStatus.PENDING && access.invitationExpiresAt && access.invitationExpiresAt <= now)
+    ) {
+      await this.prisma.caregiverAccess.update({
+        where: { id: caregiverAccessId },
+        data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+      });
+      throw new BadRequestException('Cannot modify scopes on an expired caregiver relationship. Please re-invite the caregiver.');
+    }
+
+    if (!dto.grantedScopes || dto.grantedScopes.length === 0) {
+      throw new BadRequestException('At least one caregiver permission scope is required.');
+    }
     let expiresAt: Date | null = access.expiresAt;
     if (dto.duration) {
       if (dto.duration === '1_DAY') expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -404,6 +851,9 @@ export class CaregiversService {
    * Caregiver views list of patients who granted active access ("People I Help").
    */
   async getCaregiverPatients(caregiverUser: any) {
+    if (!isEligibleCaregiverRole(caregiverUser?.role)) {
+      throw new ForbiddenException('Medical staff and hospital administrator accounts cannot act as delegated caregivers.');
+    }
     const now = new Date();
     const activeAccesses = await this.prisma.caregiverAccess.findMany({
       where: {
@@ -416,9 +866,22 @@ export class CaregiversService {
       },
     });
 
-    // Dynamic filtering for expiration
+    const elapsedIds = activeAccesses
+      .filter((access) => Boolean(access.expiresAt && access.expiresAt <= now))
+      .map((access) => access.id)
+      .filter(Boolean);
+
+    if (elapsedIds.length > 0 && typeof this.prisma.caregiverAccess.updateMany === 'function') {
+      await this.prisma.caregiverAccess.updateMany({
+        where: { id: { in: elapsedIds } },
+        data: { status: CaregiverStatus.EXPIRED, invitationToken: null },
+      });
+    }
+
+    // Dynamic filtering for expiration & valid scopes
     return activeAccesses
       .filter((access) => !access.expiresAt || access.expiresAt > now)
+      .filter((access) => !access.duration || access.duration === 'UNTIL_REVOKED' || Boolean(access.expiresAt))
       .map((access) => ({
         caregiverAccessId: access.id,
         patientId: access.patient.id,
@@ -432,15 +895,14 @@ export class CaregiversService {
 
   /**
    * Central Caregiver Access Authorization Check.
-   * Evaluates active status, dynamic non-expiration, non-revocation, and required scope.
+   * Evaluates role eligibility, active status, dynamic non-expiration, non-revocation, and exact scope.
    */
   async authorizeCaregiverAccess(caregiverUser: any, targetPatientId: string, requiredScope: string) {
     if (!caregiverUser || !caregiverUser.id) {
       throw new ForbiddenException('Caregiver Access Denied: Unauthenticated user context.');
     }
 
-    // Guard against caregiver inheriting doctor or staff role privileges
-    if (caregiverUser.role === UserRole.DOCTOR || caregiverUser.role === UserRole.HOSPITAL_STAFF || caregiverUser.role === UserRole.HOSPITAL_ADMIN) {
+    if (!isEligibleCaregiverRole(caregiverUser.role)) {
       throw new ForbiddenException('Caregiver Access Denied: Medical staff roles cannot act as delegated caregivers.');
     }
 
@@ -454,20 +916,11 @@ export class CaregiversService {
       },
     });
 
-    if (!access) {
-      throw new ForbiddenException(`Caregiver Access Denied: No active caregiver relationship found for Patient ${targetPatientId}.`);
-    }
-
-    // Dynamic expiration check
-    if (access.expiresAt && access.expiresAt <= now) {
-      throw new ForbiddenException(`Caregiver Access Expired: Authorization expired at ${access.expiresAt.toISOString()}.`);
-    }
-
-    // Scope check
-    const grantedScopesList = access.grantedScopes ? access.grantedScopes.split(',') : [];
-    if (!grantedScopesList.includes(requiredScope)) {
-      throw new ForbiddenException(`Caregiver Scope Isolation Violation: Operation requires scope '${requiredScope}', but caregiver was only granted [${access.grantedScopes}].`);
-    }
+    validateCaregiverAccessRecord(access, [requiredScope as CaregiverScope], {
+      matchMode: 'ALL',
+      now,
+      targetPatientId,
+    });
 
     return access;
   }

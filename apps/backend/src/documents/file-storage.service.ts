@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { Readable } from 'stream';
+import { isProductionOrPilotEnv } from '../common/env/environment.util';
 
 export interface UploadedFilePayload {
   originalname: string;
@@ -37,8 +38,7 @@ export class FileStorageService {
   constructor() {
     this.storageDir = path.resolve(process.env.FILE_STORAGE_PATH || './uploads/private');
 
-    const env = (process.env.NODE_ENV || 'development').toLowerCase();
-    const isProdOrPilot = env === 'production' || env === 'pilot';
+    const isProdOrPilot = isProductionOrPilotEnv();
     const provider = this.getStorageProvider();
 
     if (isProdOrPilot && provider === 'local') {
@@ -53,8 +53,7 @@ export class FileStorageService {
   }
 
   getStorageProvider(): StorageProviderType {
-    const env = (process.env.NODE_ENV || 'development').toLowerCase();
-    const isProdOrPilot = env === 'production' || env === 'pilot';
+    const isProdOrPilot = isProductionOrPilotEnv();
     const explicitProvider = (process.env.STORAGE_PROVIDER || '').toLowerCase();
 
     if (isProdOrPilot) {

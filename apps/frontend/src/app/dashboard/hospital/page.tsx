@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../lib/api';
 import { Building2, Users, Stethoscope, Clock, ShieldCheck, Activity, Calendar, Lock, ArrowRightLeft, Sparkles } from 'lucide-react';
@@ -10,6 +11,8 @@ import { InteroperabilityExchangeDashboard } from '../../../components/Interoper
 
 export default function HospitalDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const isAuthorized = user?.role === 'HOSPITAL_STAFF' || user?.role === 'HOSPITAL_ADMIN';
   const [hospitalData, setHospitalData] = useState<any>(null);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -29,10 +32,24 @@ export default function HospitalDashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (user && (user.role === 'HOSPITAL_STAFF' || user.role === 'HOSPITAL_ADMIN')) {
-      loadHospitalData();
+    if (authLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
     }
-  }, [user]);
+    if (!isAuthorized) {
+      const roleRoutes: Record<string, string> = {
+        PATIENT: '/dashboard/patient',
+        CAREGIVER: '/dashboard/caregiver',
+        DOCTOR: '/dashboard/doctor',
+        HOSPITAL_STAFF: '/dashboard/hospital',
+        HOSPITAL_ADMIN: '/dashboard/hospital',
+      };
+      router.replace(roleRoutes[user.role] || '/login');
+      return;
+    }
+    loadHospitalData();
+  }, [authLoading, user, isAuthorized, router]);
 
   const loadHospitalData = async () => {
     try {
@@ -75,7 +92,7 @@ export default function HospitalDashboard() {
   };
 
 
-  if (authLoading || loading) {
+  if (authLoading || !user || !isAuthorized || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-3">
@@ -89,27 +106,27 @@ export default function HospitalDashboard() {
   return (
     <div className="min-h-screen pb-16 bg-slate-50">
       {/* Header Banner */}
-      <section className="bg-gradient-to-r from-emerald-900 to-slate-900 text-white py-10 px-4 sm:px-6 lg:px-8 shadow-sm">
+      <section className="bg-white border-b border-slate-200 py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center space-x-2 text-emerald-400 text-xs font-semibold mb-1">
-              <Building2 className="w-4 h-4" />
-              <span>Hospital Operational & Interoperability Center</span>
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium mb-2">
+              <Building2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Hospital Operational &amp; Interoperability Center</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               {hospitalData?.name || 'Central City Hospital'}
             </h1>
-            <p className="text-slate-300 text-sm mt-1">
-              Hospital Code: <span className="font-mono text-emerald-400 font-bold">{hospitalData?.code}</span> • {hospitalData?.address}
+            <p className="text-slate-600 text-xs sm:text-sm mt-1">
+              Hospital Code: <span className="font-mono text-emerald-800 font-semibold">{hospitalData?.code}</span> &bull; {hospitalData?.address}
             </p>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10 text-xs space-y-1 text-slate-200">
-            <div className="font-bold text-white flex items-center space-x-2">
-              <Users className="w-4 h-4 text-emerald-400" />
+          <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 text-xs space-y-1 text-slate-700">
+            <div className="font-semibold text-slate-900 flex items-center space-x-2">
+              <Users className="w-4 h-4 text-emerald-700" />
               <span>{user?.role === 'HOSPITAL_ADMIN' ? 'Hospital Administrator' : 'Hospital Staff'}</span>
             </div>
-            <p>Status: OPERATIONAL & INTEROPERABLE</p>
+            <p className="text-emerald-800 font-medium">Status: Operational &amp; Interoperable</p>
           </div>
         </div>
       </section>
@@ -163,12 +180,12 @@ export default function HospitalDashboard() {
             <span className="text-2xl font-extrabold text-slate-900">{outgoingReferrals.length}</span>
           </div>
 
-          <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+          <div className="p-5 bg-white rounded-xl border border-slate-200 shadow-sm">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">AI Access Events</span>
-              <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
+              <span className="text-xs font-semibold uppercase tracking-wider">AI Access Events</span>
+              <Sparkles className="w-4 h-4 text-emerald-700" />
             </div>
-            <span className="text-2xl font-extrabold text-slate-900">{aiLogs.length}</span>
+            <span className="text-2xl font-bold text-slate-900">{aiLogs.length}</span>
           </div>
 
           <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm">

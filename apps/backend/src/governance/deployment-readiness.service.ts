@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EnvironmentSafetyService } from '../common/environment-safety.service';
 import { GovernanceDisasterRecoveryService } from './governance-disaster-recovery.service';
+import { isProductionOrPilotEnv, validateJwtSecret } from '../common/env/environment.util';
 
 export type ReadinessCheckStatus = 'PASS' | 'FAIL' | 'WARNING' | 'NOT_VERIFIED';
 
@@ -47,7 +48,7 @@ export class DeploymentReadinessService {
       status: envVal.isValid ? 'PASS' : 'FAIL',
       details: envVal.isValid
         ? `Environment ${envVal.environment} validated cleanly.`
-        : `Missing required environment variables: ${envVal.missingRequired.join(', ')}`,
+        : `Configuration validation failed (${envVal.missingRequired.length} check(s) require attention).`,
     });
 
     // 2. DATABASE_REACHABLE
@@ -74,7 +75,7 @@ export class DeploymentReadinessService {
     });
 
     // 4. AUTHENTICATION_READY
-    const jwtValid = !!process.env.JWT_SECRET && process.env.JWT_SECRET !== 'replace_with_high_entropy_secret_min_64_chars_in_production';
+    const jwtValid = validateJwtSecret(process.env.JWT_SECRET).valid;
     checks.push({
       code: 'AUTHENTICATION_READY',
       name: 'JWT & Authentication Security',
@@ -99,12 +100,15 @@ export class DeploymentReadinessService {
     });
 
     // 7. STORAGE_READY
-    const storagePath = process.env.FILE_STORAGE_PATH || 'uploads';
+    const storageMode =
+      isProductionOrPilotEnv() || (process.env.STORAGE_PROVIDER || '').toLowerCase() === 'supabase'
+        ? 'managed private object storage'
+        : 'private local storage';
     checks.push({
       code: 'STORAGE_READY',
       name: 'File Storage Configuration',
       status: 'PASS',
-      details: `Storage volume path configured (${storagePath}). Private access enforced.`,
+      details: `Storage provider configured (${storageMode}). Private access enforced.`,
     });
 
     // 8. AI_CONFIGURATION_SAFE
@@ -118,13 +122,15 @@ export class DeploymentReadinessService {
     });
 
     // 9. CORS_SAFE
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const isCorsSafe = frontendUrl !== '*';
+    const rawOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '').trim();
+    const isCorsSafe = !rawOrigins.split(',').some((o) => o.trim() === '*');
     checks.push({
       code: 'CORS_SAFE',
       name: 'CORS Origin Security',
       status: isCorsSafe ? 'PASS' : 'WARNING',
-      details: `Allowed CORS origin: ${frontendUrl}. Wildcard origin prohibited.`,
+      details: isCorsSafe
+        ? 'Explicit CORS origin policy active. Wildcard origin prohibited.'
+        : 'Wildcard CORS origin is prohibited when credentials are enabled.',
     });
 
     // 10. SECURITY_CONFIGURATION_SAFE

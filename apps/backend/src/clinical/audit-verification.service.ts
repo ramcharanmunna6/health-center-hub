@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AiAuthorizationService } from '../ai/ai-authorization.service';
+import { enforceHospitalTenantBoundary } from '../common/auth/governance-auth.util';
 
 export type ChecksumStatus = 'VALID' | 'MISMATCH' | 'MISSING_CHECKSUM' | 'INVALID_PACKAGE' | 'UNVERIFIABLE';
 export type ReadinessState = 'NOT_READY' | 'INCOMPLETE' | 'READY_FOR_HUMAN_REVIEW';
@@ -40,30 +41,23 @@ export class AuditVerificationService {
     actorRole: string,
     actorHospitalId?: string,
   ): void {
-    if (!actorId || !actorRole) {
-      throw new BadRequestException('Missing required authentication headers (actorId, actorRole).');
-    }
-
-    if (actorRole === 'PATIENT' || actorRole === 'CAREGIVER') {
-      throw new ForbiddenException(`Role "${actorRole}" is not authorized for audit package inspection.`);
-    }
-
-    if (actorHospitalId && actorRole !== 'SYSTEM_ADMIN' && actorHospitalId !== hospitalId) {
-      throw new ForbiddenException(`Cross-hospital access from ${actorHospitalId} to ${hospitalId} is denied.`);
-    }
-
-    const allowedRoles = [
-      'HOSPITAL_ADMIN',
-      'HOSPITAL_STAFF',
-      'DOCTOR',
-      'SYSTEM_ADMIN',
-      'CLINICAL_GOVERNANCE_OFFICER',
-      'DPO',
-    ];
-
-    if (!allowedRoles.includes(actorRole)) {
-      throw new ForbiddenException(`Unauthorized role "${actorRole}" for compliance inspection workbench.`);
-    }
+    enforceHospitalTenantBoundary({
+      hospitalId,
+      actorId,
+      actorRole,
+      actorHospitalId,
+      allowedRoles: [
+        'HOSPITAL_ADMIN',
+        'HOSPITAL_STAFF',
+        'DOCTOR',
+        'SYSTEM_ADMIN',
+        'CLINICAL_GOVERNANCE_OFFICER',
+        'DPO',
+      ],
+      patientCaregiverDeniedMessage: `Role "${actorRole}" is not authorized for audit package inspection.`,
+      unauthorizedRoleMessage: `Unauthorized role "${actorRole}" for compliance inspection workbench.`,
+      missingActorAsBadRequest: true,
+    });
   }
 
   /**

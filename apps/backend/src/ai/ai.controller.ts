@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AiService } from './ai.service';
+import { OrchestratedAiRequestDto } from './dto/unified-ai-orchestration.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -110,7 +111,7 @@ export class AiController {
   @Post('orchestrated')
   @Roles(UserRole.PATIENT, UserRole.DOCTOR, UserRole.CAREGIVER, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   @ApiOperation({ summary: 'Unified M55 Orchestrated AI Assistant' })
-  async processOrchestratedAiRequest(@Request() req: any, @Body() dto: any) {
+  async processOrchestratedAiRequest(@Request() req: any, @Body() dto: OrchestratedAiRequestDto) {
     return this.aiService.processOrchestratedAiRequest(req.user, dto);
   }
 }

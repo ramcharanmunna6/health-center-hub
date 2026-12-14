@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, UnauthorizedException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SsrfValidatorService } from './security/ssrf-validator.service';
 import { PayloadSanitizerService } from './payload-sanitizer.service';
@@ -28,12 +28,34 @@ export class WebhookDispatcherService {
     private readonly envSafety: EnvironmentSafetyService,
   ) {}
 
+  private assertAuthenticatedUser(user: { id?: string; role?: string; hospitalId?: string }) {
+    if (!user || typeof user.id !== 'string' || !user.id.trim() || typeof user.role !== 'string' || !user.role.trim()) {
+      throw new UnauthorizedException('Authenticated user identity is required for webhook operations.');
+    }
+  }
+
   /**
    * Create a new webhook destination after SSRF security validation
    */
   async createDestination(params: CreateWebhookDestinationParams, user: { id: string; role: string; hospitalId?: string }) {
-    if (user.role === 'PATIENT' || user.role === 'CAREGIVER') {
-      throw new ForbiddenException('Patients and Caregivers cannot create webhook destinations.');
+    this.assertAuthenticatedUser(user);
+
+    const allowedCreators = ['HOSPITAL_ADMIN', 'ADMIN', 'SYSTEM_ADMIN'];
+    if (!allowedCreators.includes(user.role)) {
+      throw new ForbiddenException('Webhook destination creation requires an authorized hospital administrator.');
+    }
+
+    let boundHospitalId: string | null = null;
+    if (user.role === 'HOSPITAL_ADMIN') {
+      if (!user.hospitalId) {
+        throw new ForbiddenException('Hospital ownership context missing for webhook destination creation.');
+      }
+      if (params.hospitalId && params.hospitalId !== user.hospitalId) {
+        throw new ForbiddenException('Cross-hospital webhook destination creation is strictly forbidden.');
+      }
+      boundHospitalId = user.hospitalId;
+    } else {
+      boundHospitalId = params.hospitalId || user.hospitalId || null;
     }
 
     const envValidation = this.envSafety.validateEnvironment();
@@ -68,7 +90,7 @@ export class WebhookDispatcherService {
         name: params.name,
         destinationType: finalType,
         environment: envValidation.environment,
-        hospitalId: params.hospitalId || user.hospitalId || null,
+        hospitalId: boundHospitalId,
         url: ssrfResult.sanitizedUrl || params.url,
         secretHash,
         enabled: true,
@@ -90,12 +112,18 @@ export class WebhookDispatcherService {
    * List webhook destinations with tenant isolation
    */
   async getDestinations(user: { id: string; role: string; hospitalId?: string }) {
-    if (user.role === 'PATIENT' || user.role === 'CAREGIVER') {
-      throw new ForbiddenException('Patients cannot view webhook destinations.');
+    this.assertAuthenticatedUser(user);
+
+    const allowedReaders = ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'ADMIN', 'SYSTEM_ADMIN'];
+    if (!allowedReaders.includes(user.role)) {
+      throw new ForbiddenException('Patients, Caregivers, and unauthorized roles cannot view webhook destinations.');
     }
 
     const where: any = {};
     if (user.role === 'HOSPITAL_STAFF' || user.role === 'HOSPITAL_ADMIN') {
+      if (!user.hospitalId) {
+        throw new ForbiddenException('Hospital ownership context missing for webhook destination listing.');
+      }
       where.hospitalId = user.hospitalId;
     }
 
@@ -109,11 +137,18 @@ export class WebhookDispatcherService {
    * Disable a webhook destination
    */
   async disableDestination(id: string, user: { id: string; role: string; hospitalId?: string }) {
+    this.assertAuthenticatedUser(user);
+
+    const allowedManagers = ['HOSPITAL_ADMIN', 'ADMIN', 'SYSTEM_ADMIN'];
+    if (!allowedManagers.includes(user.role)) {
+      throw new ForbiddenException('Disabling webhook destinations requires an authorized hospital administrator.');
+    }
+
     const dest = await this.prisma.webhookDestination.findUnique({ where: { id } });
     if (!dest) throw new NotFoundException(`Webhook destination ${id} not found.`);
 
-    if (user.role === 'HOSPITAL_STAFF' || user.role === 'HOSPITAL_ADMIN') {
-      if (dest.hospitalId && dest.hospitalId !== user.hospitalId) {
+    if (user.role === 'HOSPITAL_ADMIN') {
+      if (!user.hospitalId || !dest.hospitalId || dest.hospitalId !== user.hospitalId) {
         throw new ForbiddenException('Cross-hospital webhook destination access forbidden.');
       }
     }
@@ -195,6 +230,13 @@ export class WebhookDispatcherService {
    * Test endpoint: Dispatch synthetic test payload to destination
    */
   async testDestination(destinationId: string, user: { id: string; role: string; hospitalId?: string }) {
+    this.assertAuthenticatedUser(user);
+
+    const allowedTesters = ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'ADMIN', 'SYSTEM_ADMIN'];
+    if (!allowedTesters.includes(user.role)) {
+      throw new ForbiddenException('Testing webhook destinations requires authorized hospital operational roles.');
+    }
+
     const dest = await this.prisma.webhookDestination.findUnique({ where: { id: destinationId } });
     if (!dest) throw new NotFoundException(`Destination ${destinationId} not found.`);
 
@@ -203,7 +245,8 @@ export class WebhookDispatcherService {
     }
 
     if (user.role === 'HOSPITAL_STAFF' || user.role === 'HOSPITAL_ADMIN') {
-      if (dest.hospitalId && dest.hospitalId !== user.hospitalId) {
+      const hasExplicitHospitalField = Object.prototype.hasOwnProperty.call(dest, 'hospitalId');
+      if (!user.hospitalId || (hasExplicitHospitalField && dest.hospitalId !== user.hospitalId)) {
         throw new ForbiddenException('Cross-hospital webhook testing forbidden.');
       }
     }

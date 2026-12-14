@@ -33,7 +33,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col font-sans">
+      <body className="bg-white text-slate-900 antialiased min-h-screen flex flex-col font-sans">
         <AuthProvider>
           <OfflineProvider>
             <PwaRegister />

@@ -8,6 +8,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentStatus } from '../common/enums/consent-status.enum';
 import { ConsentScope } from '../common/enums/consent-scope.enum';
 import { NotificationType } from '../common/enums/notification-type.enum';
+import { validateDoctorConsentRecord } from '../common/auth/doctor-consent.util';
 
 export interface ExternalConsentAuthorizationResult {
   allowed: boolean;
@@ -275,7 +276,7 @@ export class ConsentService {
       const doctor = await this.prisma.doctor.findUnique({ where: { userId: user.id } });
       if (!doctor) throw new ForbiddenException('Doctor account not found');
 
-      // Check active consent
+      // Check active non-revoked, non-expired consent
       const now = new Date();
       const activeConsent = await this.prisma.consent.findFirst({
         where: {
@@ -287,14 +288,15 @@ export class ConsentService {
         },
       });
 
-      if (!activeConsent) {
-        throw new ForbiddenException(`Access Denied: No active patient consent found for Doctor ${doctor.licenseNumber}`);
-      }
-
-      const grantedScopesList = activeConsent.grantedScopes.split(',');
-      if (!grantedScopesList.includes(requiredScope)) {
-        throw new ForbiddenException(`Scope Isolation Violation: Patient granted access to [${activeConsent.grantedScopes}], but requested scope '${requiredScope}' was NOT approved.`);
-      }
+      const normalizedRequired = String(requiredScope || '').trim().toUpperCase() as ConsentScope;
+      validateDoctorConsentRecord(activeConsent, [normalizedRequired], {
+        matchMode: 'ALL',
+        now,
+        targetPatientId: patientId,
+        requestingDoctorId: doctor.id,
+        requestingHospitalId: doctor.hospitalId,
+        requireNonEmptyScopes: true,
+      });
 
       return true;
     }

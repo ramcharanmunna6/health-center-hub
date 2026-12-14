@@ -14,6 +14,8 @@ import {
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
 import {
   CdsSafetyService,
   ReportAdverseEventDto,
@@ -54,6 +56,7 @@ export class CdsSafetyController {
    * Report a new Clinical Adverse Event / Drug Safety Incident
    */
   @Post('adverse-events')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async reportAdverseEvent(
     @Body() dto: ReportAdverseEventDto,
     @Request() req?: any,
@@ -72,6 +75,7 @@ export class CdsSafetyController {
    * Query adverse event history for a patient (Consent/RBAC guarded)
    */
   @Get('adverse-events/patient/:patientId')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async getPatientAdverseEvents(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
@@ -92,6 +96,7 @@ export class CdsSafetyController {
    * Query hospital cohort adverse events (Hospital Admin / Staff / Doctor)
    */
   @Get('adverse-events/hospital/:hospitalId')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async getHospitalAdverseEvents(
     @Param('hospitalId') hospitalId: string,
     @Request() req?: any,
@@ -110,6 +115,7 @@ export class CdsSafetyController {
    * Resolve / Update Adverse Event Status
    */
   @Patch('adverse-events/:id/resolve')
+  @Roles(UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async resolveAdverseEvent(
     @Param('id') eventId: string,
     @Body() dto: ResolveAdverseEventDto,
@@ -129,6 +135,7 @@ export class CdsSafetyController {
    * Evaluate real-time Clinical Decision Support (CDS) rules
    */
   @Post('evaluate-patient/:patientId')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async evaluatePatientCds(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
@@ -149,6 +156,7 @@ export class CdsSafetyController {
    * Consent-bound AI Clinical Safety Advisory
    */
   @Get('patient/:patientId/ai-advisory')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async getAiCdsSummary(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,
@@ -169,6 +177,7 @@ export class CdsSafetyController {
    * Export FHIR R4 AdverseEvent collection bundle
    */
   @Get('patient/:patientId/fhir')
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.DOCTOR, UserRole.HOSPITAL_STAFF, UserRole.HOSPITAL_ADMIN)
   async exportFhirAdverseEventBundle(
     @Param('patientId') patientId: string,
     @Query('hospitalId') hospitalId: string,

@@ -474,10 +474,14 @@ describe('Milestone 57 â€” Final Performance, Scalability, Security & Produ
   });
 
   it('50. Governance Baseline & Release Candidate â€” Should preserve M25 gates baseline while outputting READY_FOR_FINAL_VALIDATION release candidate report', async () => {
-    process.env.DATABASE_URL = 'postgresql://postgres:prodpass@db.example-supabase.co:6543/postgres';
+    process.env.DATABASE_URL = 'postgresql://postgres:prodpass@db.example-supabase.co:6543/postgres?pgbouncer=true&sslmode=require';
+    process.env.DIRECT_URL = 'postgresql://postgres:prodpass@db.example-supabase.co:5432/postgres?sslmode=require';
     process.env.FRONTEND_URL = 'https://app.healthcenterhub.example';
     process.env.SUPABASE_URL = 'https://example.supabase.co';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key-for-rc-validation';
+    process.env.EMAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = 're_test_m57_rc_key';
+    process.env.EMAIL_FROM = 'Health Center Hub <noreply@healthcenterhub.example>';
 
     const report = await rcService.runReleaseCandidateCheck(mockHospitalIdA);
     expect(report.overallStatus).toBe('READY_FOR_FINAL_VALIDATION');

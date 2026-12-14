@@ -63,7 +63,15 @@ describe('Milestone 27 — Clinical Decision Support (CDS), Drug-Vital Interacti
     consent: {
       findFirst: jest.fn().mockImplementation(({ where }) => {
         if (where.patientId === 'pat-1' && where.requestingHospitalId === 'hosp-1' && where.status === 'ACTIVE') {
-          return Promise.resolve({ id: 'consent-1', patientId: 'pat-1', status: 'ACTIVE' });
+          return Promise.resolve({
+            id: 'consent-1',
+            patientId: 'pat-1',
+            requestingHospitalId: 'hosp-1',
+            status: 'ACTIVE',
+            grantedScopes: 'PROFILE,MEDICAL_RECORDS,PRESCRIPTIONS,APPOINTMENTS',
+            expiresAt: new Date(Date.now() + 86400000),
+            revokedAt: null,
+          });
         }
         return Promise.resolve(null);
       }),
@@ -163,6 +171,7 @@ describe('Milestone 27 — Clinical Decision Support (CDS), Drug-Vital Interacti
       },
       'doc-user-1',
       'DOCTOR',
+      'hosp-1',
     );
 
     expect(record.severity).toBe('SEVERE');

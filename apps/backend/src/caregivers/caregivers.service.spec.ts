@@ -4,15 +4,23 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
+import * as bcrypt from 'bcryptjs';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { CaregiversService } from './caregivers.service';
+import { InviteCaregiverDto } from './dto/invite-caregiver.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { EmailService } from '../notifications/email.service';
 import { AiAuthorizationService } from '../ai/ai-authorization.service';
 import { UserRole } from '../common/enums/user-role.enum';
 import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
 import { CaregiverStatus } from '../common/enums/caregiver-status.enum';
+import { CaregiverRelationship } from '../common/enums/caregiver-relationship.enum';
 
 describe('CaregiversService & Caregiver Security Architecture', () => {
   let service: CaregiversService;
@@ -41,7 +49,7 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
       },
       user: {
         findFirst: jest.fn().mockImplementation(({ where }) => {
-          const emailOrPhone = where.OR?.[0]?.email || where.OR?.[1]?.patient?.phone;
+          const emailOrPhone = where?.email || where?.OR?.[0]?.email || where?.OR?.[1]?.patient?.phone;
           if (emailOrPhone === 'caregiver_a@example.com' || emailOrPhone === '1234567890') {
             return Promise.resolve({ id: mockCaregiverUserA.id, email: 'caregiver_a@example.com', role: UserRole.CAREGIVER });
           }
@@ -76,6 +84,8 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
     auditService = { log: jest.fn().mockResolvedValue({}) };
     notificationsService = { createNotification: jest.fn().mockResolvedValue({}) };
 
+    let emailService: any;
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CaregiversService,
@@ -83,6 +93,16 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: auditService },
         { provide: NotificationsService, useValue: notificationsService },
+        {
+          provide: EmailService,
+          useValue: (emailService = {
+            sendCaregiverInvitationEmail: jest.fn().mockResolvedValue({
+              delivered: false,
+              provider: 'dev_preview',
+              previewLink: 'http://localhost:3000/caregiver/activate#token=mock',
+            }),
+          }),
+        },
       ],
     }).compile();
 
@@ -103,7 +123,7 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
 
       const result = await service.inviteCaregiver(mockPatientUserA, {
         emailOrPhone: 'caregiver_a@example.com',
-        relationshipType: 'PARENT',
+        relationshipType: CaregiverRelationship.PARENT,
         grantedScopes: [CaregiverScope.APPOINTMENTS, CaregiverScope.PRESCRIPTIONS],
         duration: '7_DAYS',
       });
@@ -119,7 +139,7 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
       await expect(
         service.inviteCaregiver(mockDoctorUser, {
           emailOrPhone: 'caregiver_a@example.com',
-          relationshipType: 'SPOUSE',
+          relationshipType: CaregiverRelationship.SPOUSE,
           grantedScopes: [CaregiverScope.PROFILE],
         }),
       ).rejects.toThrow(ForbiddenException);
@@ -129,7 +149,7 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
       await expect(
         service.inviteCaregiver(mockPatientUserA, {
           emailOrPhone: 'alice@example.com',
-          relationshipType: 'SPOUSE',
+          relationshipType: CaregiverRelationship.SPOUSE,
           grantedScopes: [CaregiverScope.PROFILE],
         }),
       ).rejects.toThrow(BadRequestException);
@@ -141,7 +161,7 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
       await expect(
         service.inviteCaregiver(mockPatientUserA, {
           emailOrPhone: 'caregiver_a@example.com',
-          relationshipType: 'PARENT',
+          relationshipType: CaregiverRelationship.PARENT,
           grantedScopes: [CaregiverScope.PROFILE],
         }),
       ).rejects.toThrow(ConflictException);
@@ -149,21 +169,28 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
   });
 
   describe('2. Acceptance & Status Transitions', () => {
+    const validHexTokenA = 'a'.repeat(64);
+    const validHexTokenB = 'b'.repeat(64);
+    const caregiverUserWithEmail: any = { ...mockCaregiverUserA, email: 'cg@example.com' };
+
     it('5. should allow caregiver to accept pending invitation and activate relationship', async () => {
       prisma.caregiverAccess.findFirst.mockResolvedValue({
         id: 'cg-acc-1',
         patientId: mockPatientA.id,
-        caregiverUserId: mockCaregiverUserA.id,
+        caregiverUserId: caregiverUserWithEmail.id,
+        invitationEmail: caregiverUserWithEmail.email,
+        invitationExpiresAt: new Date(Date.now() + 86400000),
         status: CaregiverStatus.PENDING,
         grantedScopes: `${CaregiverScope.APPOINTMENTS}`,
         patient: mockPatientA,
       });
-      prisma.caregiverAccess.update.mockResolvedValue({
+      (prisma.caregiverAccess as any).updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      (prisma.caregiverAccess as any).findUnique = jest.fn().mockResolvedValue({
         id: 'cg-acc-1',
         status: CaregiverStatus.ACTIVE,
       });
 
-      const res = await service.acceptInvitation(mockCaregiverUserA, 'token-123');
+      const res = await service.acceptInvitation(caregiverUserWithEmail, validHexTokenA);
       expect(res.status).toBe(CaregiverStatus.ACTIVE);
       expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'CAREGIVER_ACCESS_GRANTED' }));
     });
@@ -171,17 +198,18 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
     it('6. should throw BadRequestException if invitation status is not PENDING', async () => {
       prisma.caregiverAccess.findFirst.mockResolvedValue({
         id: 'cg-acc-1',
-        caregiverUserId: mockCaregiverUserA.id,
+        caregiverUserId: caregiverUserWithEmail.id,
+        invitationEmail: caregiverUserWithEmail.email,
         status: CaregiverStatus.ACTIVE,
         patient: mockPatientA,
       });
 
-      await expect(service.acceptInvitation(mockCaregiverUserA, 'token-123')).rejects.toThrow(BadRequestException);
+      await expect(service.acceptInvitation(caregiverUserWithEmail, validHexTokenA)).rejects.toThrow(BadRequestException);
     });
 
     it('7. should throw NotFoundException if invitation token is invalid', async () => {
       prisma.caregiverAccess.findFirst.mockResolvedValue(null);
-      await expect(service.acceptInvitation(mockCaregiverUserA, 'invalid-token')).rejects.toThrow(NotFoundException);
+      await expect(service.acceptInvitation(caregiverUserWithEmail, validHexTokenB)).rejects.toThrow(NotFoundException);
     });
 
     it('8. should allow caregiver to decline pending invitation', async () => {
@@ -464,6 +492,325 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
           'PRESCRIPTION_EXPLANATION',
         ),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('Secure Patient-Invited Caregiver Onboarding', () => {
+    it('28. Valid patient invitation with FAMILY_MEMBER stores SHA-256 hash only and does not create dummy user', async () => {
+      prisma.caregiverAccess.findFirst.mockResolvedValue(null);
+      prisma.caregiverAccess.create.mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'inv-1', ...data, patient: mockPatientA, caregiverUser: null }),
+      );
+
+      const res = await service.inviteCaregiver(mockPatientUserA, {
+        email: 'family@example.com',
+        relationshipType: CaregiverRelationship.FAMILY_MEMBER,
+        grantedScopes: [CaregiverScope.APPOINTMENTS],
+        duration: '7_DAYS',
+      });
+
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      const createCall = prisma.caregiverAccess.create.mock.calls[0][0].data;
+      expect(createCall.caregiverUserId).toBeNull();
+      expect(createCall.invitationEmail).toBe('family@example.com');
+      expect(createCall.invitationToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(createCall.invitationExpiresAt).toBeInstanceOf(Date);
+      expect((res as any).invitationToken).toBeUndefined();
+      expect(res.emailDelivery.provider).toBe('dev_preview');
+    });
+
+    it('29. DTO rejects invalid relationshipType and invalid email', async () => {
+      const badRelDto = plainToInstance(InviteCaregiverDto, {
+        email: 'valid@example.com',
+        relationshipType: 'STRANGER',
+        grantedScopes: [CaregiverScope.APPOINTMENTS],
+      });
+      const relErrors = await validate(badRelDto);
+      expect(relErrors.length).toBeGreaterThan(0);
+
+      const badEmailDto = plainToInstance(InviteCaregiverDto, {
+        email: 'not-an-email',
+        relationshipType: CaregiverRelationship.FAMILY_MEMBER,
+        grantedScopes: [CaregiverScope.APPOINTMENTS],
+      });
+      const emailErrors = await validate(badEmailDto);
+      expect(emailErrors.length).toBeGreaterThan(0);
+    });
+
+    it('30. Service rejects invalid email in emailOrPhone and unauthorized doctor invitation', async () => {
+      await expect(
+        service.inviteCaregiver(mockPatientUserA, {
+          emailOrPhone: 'bad-email',
+          relationshipType: CaregiverRelationship.FAMILY_MEMBER,
+          grantedScopes: [CaregiverScope.APPOINTMENTS],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.inviteCaregiver(mockDoctorUser, {
+          email: 'cg@example.com',
+          relationshipType: CaregiverRelationship.FAMILY_MEMBER,
+          grantedScopes: [CaregiverScope.APPOINTMENTS],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('31. Expired, invalid, and revoked tokens are rejected on validation', async () => {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce(null);
+      await expect(service.validateInvitationToken(rawToken)).rejects.toThrow(NotFoundException);
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'inv-rev',
+        status: CaregiverStatus.REVOKED,
+        invitationToken: tokenHash,
+        patient: mockPatientA,
+      });
+      await expect(service.validateInvitationToken(rawToken)).rejects.toThrow(BadRequestException);
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'inv-exp',
+        status: CaregiverStatus.PENDING,
+        invitationToken: tokenHash,
+        invitationExpiresAt: new Date(Date.now() - 60_000),
+        patient: mockPatientA,
+      });
+      await expect(service.validateInvitationToken(rawToken)).rejects.toThrow(BadRequestException);
+    });
+
+    it('32. Successful activation hashes password with bcrypt, clears token, and enforces single-use', async () => {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'inv-act',
+        patientId: mockPatientA.id,
+        status: CaregiverStatus.PENDING,
+        invitationEmail: 'newcg@example.com',
+        invitationToken: tokenHash,
+        invitationExpiresAt: new Date(Date.now() + 3600_000),
+        grantedScopes: CaregiverScope.APPOINTMENTS,
+        duration: '7_DAYS',
+        patient: mockPatientA,
+      });
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      prisma.caregiverAccess.updateMany = jest.fn().mockResolvedValueOnce({ count: 1 });
+
+      const res = await service.activateInvitation({
+        token: rawToken,
+        fullName: 'New Caregiver',
+        password: 'StrongPass123',
+      });
+
+      expect(res.user.role).toBe(UserRole.CAREGIVER);
+      const createdUserData = prisma.user.create.mock.calls[0][0].data;
+      expect(createdUserData.passwordHash).not.toBe('StrongPass123');
+      expect(await bcrypt.compare('StrongPass123', createdUserData.passwordHash)).toBe(true);
+      expect(prisma.caregiverAccess.updateMany.mock.calls[0][0].data.invitationToken).toBeNull();
+      expect(prisma.caregiverAccess.updateMany.mock.calls[0][0].data.status).toBe(CaregiverStatus.ACTIVE);
+    });
+
+    it('33. Concurrent double-activation is rejected with ConflictException', async () => {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'inv-race',
+        patientId: mockPatientA.id,
+        status: CaregiverStatus.PENDING,
+        invitationEmail: 'race@example.com',
+        invitationToken: tokenHash,
+        invitationExpiresAt: new Date(Date.now() + 3600_000),
+        grantedScopes: CaregiverScope.APPOINTMENTS,
+        patient: mockPatientA,
+      });
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      prisma.caregiverAccess.updateMany = jest.fn().mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        service.activateInvitation({
+          token: rawToken,
+          fullName: 'Race Caregiver',
+          password: 'StrongPass123',
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('34. Existing email requires authenticated user and does not duplicate or overwrite password', async () => {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+      prisma.caregiverAccess.findFirst.mockResolvedValue({
+        id: 'inv-existing',
+        patientId: mockPatientA.id,
+        status: CaregiverStatus.PENDING,
+        invitationEmail: 'caregiver_a@example.com',
+        invitationToken: tokenHash,
+        invitationExpiresAt: new Date(Date.now() + 3600_000),
+        grantedScopes: CaregiverScope.APPOINTMENTS,
+        patient: mockPatientA,
+      });
+
+      await expect(
+        service.activateInvitation({
+          token: rawToken,
+          fullName: 'Attempt Takeover',
+          password: 'NewPassword123',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      prisma.caregiverAccess.updateMany = jest.fn().mockResolvedValueOnce({ count: 1 });
+      const linked = await service.activateInvitation(
+        { token: rawToken, fullName: 'Existing Caregiver' },
+        { id: mockCaregiverUserA.id, email: 'caregiver_a@example.com', role: UserRole.CAREGIVER },
+      );
+      expect(linked.user.id).toBe(mockCaregiverUserA.id);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it('35. Patient revoking PENDING invitation clears token and blocks subsequent activation', async () => {
+      prisma.caregiverAccess.findUnique.mockResolvedValueOnce({
+        id: 'inv-pend',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        status: CaregiverStatus.PENDING,
+      });
+      prisma.caregiverAccess.update.mockResolvedValueOnce({
+        id: 'inv-pend',
+        status: CaregiverStatus.REVOKED,
+        invitationToken: null,
+      });
+
+      const revoked = await service.revokeAccess(mockPatientUserA, 'inv-pend');
+      expect(revoked.status).toBe(CaregiverStatus.REVOKED);
+      expect(prisma.caregiverAccess.update.mock.calls[0][0].data.invitationToken).toBeNull();
+    });
+  });
+
+  describe('8. Phase 3 Security Remediation: Strict Token Format, Legacy Rejection & Role/Conflict Isolation', () => {
+    const validHex = 'c'.repeat(64);
+    const { ConflictException, ForbiddenException } = require('@nestjs/common');
+    const cgUserWithEmail: any = { ...mockCaregiverUserA, email: 'cg@example.com' };
+
+    it('rejects malformed invitation tokens before hitting database (short, long, non-hex, empty, uppercase)', async () => {
+      const findSpy = jest.spyOn(prisma.caregiverAccess, 'findFirst');
+      findSpy.mockClear();
+
+      const malformedTokens = [
+        '',
+        '   ',
+        'short-token',
+        'a'.repeat(63),
+        'a'.repeat(65),
+        'g'.repeat(64),
+        'A'.repeat(64),
+        'cg-acc-1',
+      ];
+
+      for (const badToken of malformedTokens) {
+        await expect(service.validateInvitationToken(badToken)).rejects.toThrow(BadRequestException);
+        await expect(service.acceptInvitation(cgUserWithEmail, badToken)).rejects.toThrow(BadRequestException);
+      }
+
+      expect(findSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects legacy invitation database ID passed to acceptInvitation without DB fallback', async () => {
+      const findSpy = jest.spyOn(prisma.caregiverAccess, 'findFirst');
+      findSpy.mockClear();
+
+      await expect(service.acceptInvitation(cgUserWithEmail, '11111111-1111-4111-8111-111111111111')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(findSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects expired or revoked invitation in acceptInvitation and marks expired status', async () => {
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'cg-acc-exp',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        invitationEmail: cgUserWithEmail.email,
+        invitationExpiresAt: new Date(Date.now() - 60000),
+        status: CaregiverStatus.PENDING,
+        patient: mockPatientA,
+      });
+
+      await expect(service.acceptInvitation(cgUserWithEmail, validHex)).rejects.toThrow(BadRequestException);
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'cg-acc-rev',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        invitationEmail: cgUserWithEmail.email,
+        invitationExpiresAt: new Date(Date.now() + 60000),
+        status: CaregiverStatus.REVOKED,
+        patient: mockPatientA,
+      });
+
+      await expect(service.acceptInvitation(cgUserWithEmail, validHex)).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects mismatched authenticated user email when calling acceptInvitation', async () => {
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'cg-acc-email',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        invitationEmail: 'other.caregiver@example.com',
+        invitationExpiresAt: new Date(Date.now() + 86400000),
+        status: CaregiverStatus.PENDING,
+        patient: mockPatientA,
+      });
+
+      await expect(service.acceptInvitation(cgUserWithEmail, validHex)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects linking DOCTOR or HOSPITAL_STAFF existing accounts as delegated caregivers', async () => {
+      const doctorAccount = { id: 'u-doc-99', email: 'doc99@example.com', role: 'DOCTOR' };
+      const staffAccount = { id: 'u-staff-99', email: 'staff99@example.com', role: 'HOSPITAL_STAFF' };
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'cg-acc-doc',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        invitationEmail: 'doc99@example.com',
+        invitationExpiresAt: new Date(Date.now() + 86400000),
+        status: CaregiverStatus.PENDING,
+        patient: mockPatientA,
+      });
+
+      await expect(service.acceptInvitation(doctorAccount as any, validHex)).rejects.toThrow(ForbiddenException);
+
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce({
+        id: 'cg-acc-staff',
+        patientId: mockPatientA.id,
+        caregiverUserId: null,
+        invitationEmail: 'staff99@example.com',
+        invitationExpiresAt: new Date(Date.now() + 86400000),
+        status: CaregiverStatus.PENDING,
+        patient: mockPatientA,
+      });
+
+      await expect(service.acceptInvitation(staffAccount as any, validHex)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('translates Prisma P2002 unique index conflict during concurrent inviteCaregiver into ConflictException', async () => {
+      prisma.patient.findUnique.mockResolvedValueOnce(mockPatientA);
+      prisma.caregiverAccess.findFirst.mockResolvedValueOnce(null);
+      (prisma as any).user = { ...(prisma as any).user, findUnique: jest.fn().mockResolvedValueOnce(null) };
+      const p2002Error: any = new Error('Unique constraint failed');
+      p2002Error.code = 'P2002';
+      prisma.caregiverAccess.create.mockRejectedValueOnce(p2002Error);
+
+      await expect(
+        service.inviteCaregiver({ id: mockPatientA.userId, role: 'PATIENT' } as any, {
+          email: 'concurrent@example.com',
+          relationshipType: 'FAMILY_MEMBER' as any,
+          grantedScopes: [CaregiverScope.APPOINTMENTS],
+        } as any),
+      ).rejects.toThrow(ConflictException);
     });
   });
 });

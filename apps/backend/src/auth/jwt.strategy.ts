@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { AUTH_COOKIE_NAME } from './auth-cookie.util';
+import { resolveJwtSecret } from '../common/env/environment.util';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -16,7 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         (req: Request) => req?.cookies?.[AUTH_COOKIE_NAME] || null,
       ]),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'dev-secret-key-health-center-hub-2026',
+      secretOrKey: resolveJwtSecret(),
     });
   }
 

@@ -2,6 +2,10 @@ import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConsentStatus } from '../common/enums/consent-status.enum';
+import { CaregiverScope } from '../common/enums/caregiver-scope.enum';
+import { ConsentScope } from '../common/enums/consent-scope.enum';
+import { validateCaregiverAccessRecord } from '../common/auth/caregiver-authorization.util';
+import { validateDoctorConsentRecord } from '../common/auth/doctor-consent.util';
 
 @Injectable()
 export class AiAuthorizationService {
@@ -32,6 +36,29 @@ export class AiAuthorizationService {
       }
 
       if (patient.id !== targetPatientId) {
+        const now = new Date();
+        const delegatedAccess = this.prisma.caregiverAccess?.findFirst
+          ? await this.prisma.caregiverAccess.findFirst({
+              where: {
+                patientId: targetPatientId,
+                caregiverUserId: user.id,
+                status: 'ACTIVE',
+                revokedAt: null,
+              },
+            })
+          : null;
+        if (delegatedAccess) {
+          const targetPatient = await this.prisma.patient.findUnique({ where: { id: targetPatientId } });
+          if (!targetPatient) {
+            throw new NotFoundException('Target patient record not found');
+          }
+          const granted = validateCaregiverAccessRecord(
+            delegatedAccess,
+            requiredScopes as CaregiverScope[],
+            { matchMode: 'ALL', now, targetPatientId },
+          );
+          return { patient: targetPatient, grantedScopes: Array.from(granted) };
+        }
         throw new ForbiddenException(
           `AI Security Violation: Patient ${patient.id} cannot access data for Patient ${targetPatientId}.`,
         );
@@ -77,24 +104,20 @@ export class AiAuthorizationService {
         },
       });
 
-      if (!activeConsent) {
-        throw new ForbiddenException(
-          `AI Access Denied: Doctor ${doctor.licenseNumber} does not have active consent for Patient ${targetPatientId}.`,
-        );
-      }
+      const normalizedRequiredScopes = requiredScopes
+        .map((s) => String(s || '').trim().toUpperCase())
+        .filter(Boolean) as ConsentScope[];
 
-      const grantedScopesList = activeConsent.grantedScopes ? activeConsent.grantedScopes.split(',') : [];
+      const grantedSet = validateDoctorConsentRecord(activeConsent, normalizedRequiredScopes, {
+        matchMode: 'ALL',
+        now,
+        targetPatientId,
+        requestingDoctorId: doctor.id,
+        requestingHospitalId: doctor.hospitalId,
+        requireNonEmptyScopes: normalizedRequiredScopes.length === 0,
+      });
 
-      // Scope Isolation Enforcement
-      for (const scope of requiredScopes) {
-        if (!grantedScopesList.includes(scope)) {
-          throw new ForbiddenException(
-            `AI Scope Isolation Violation: Patient granted scopes [${activeConsent.grantedScopes}], but AI operation '${operation}' requires unauthorized scope '${scope}'.`,
-          );
-        }
-      }
-
-      return { patient, doctor, grantedScopes: grantedScopesList };
+      return { patient, doctor, grantedScopes: Array.from(grantedSet) };
     }
 
     // 4. Caregiver Delegated Consent Guard
@@ -117,29 +140,13 @@ export class AiAuthorizationService {
         },
       });
 
-      if (!caregiverAccess) {
-        throw new ForbiddenException(
-          `AI Access Denied: Caregiver does not have active consent for Patient ${targetPatientId}.`,
-        );
-      }
+      const granted = validateCaregiverAccessRecord(
+        caregiverAccess,
+        requiredScopes as CaregiverScope[],
+        { matchMode: 'ALL', now, targetPatientId },
+      );
 
-      if (caregiverAccess.expiresAt && caregiverAccess.expiresAt <= now) {
-        throw new ForbiddenException(
-          `AI Access Denied: Caregiver authorization for Patient ${targetPatientId} has expired.`,
-        );
-      }
-
-      const grantedScopesList = caregiverAccess.grantedScopes ? caregiverAccess.grantedScopes.split(',') : [];
-
-      for (const scope of requiredScopes) {
-        if (!grantedScopesList.includes(scope)) {
-          throw new ForbiddenException(
-            `AI Scope Isolation Violation: Caregiver granted scopes [${caregiverAccess.grantedScopes}], but AI operation '${operation}' requires unauthorized scope '${scope}'.`,
-          );
-        }
-      }
-
-      return { patient, grantedScopes: grantedScopesList };
+      return { patient, grantedScopes: Array.from(granted) };
     }
 
     throw new ForbiddenException('AI Security Violation: Unrecognized or unauthorized user role context.');
@@ -172,8 +179,18 @@ export class AiAuthorizationService {
       throw new ForbiddenException('Referral AI Access Denied: Patient has not authorized this referral transfer.');
     }
 
-    const approvedScopes = referral.approvedScopes ? referral.approvedScopes.split(',') : [];
-    if (!approvedScopes.includes(requiredScope)) {
+    if (referral.expiresAt && new Date(referral.expiresAt) <= new Date()) {
+      throw new ForbiddenException('Referral AI Access Denied: Referral authorization has expired.');
+    }
+
+    const normalizedRequired = String(requiredScope || '').trim().toUpperCase();
+    const approvedScopes = referral.approvedScopes
+      ? String(referral.approvedScopes)
+          .split(',')
+          .map((s: string) => s.trim().toUpperCase())
+          .filter(Boolean)
+      : [];
+    if (!normalizedRequired || !approvedScopes.includes(normalizedRequired)) {
       throw new ForbiddenException(
         `Referral Scope Isolation Violation: Approved scopes [${referral.approvedScopes}] do not contain scope '${requiredScope}'.`,
       );

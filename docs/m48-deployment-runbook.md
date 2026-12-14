@@ -20,7 +20,7 @@ This runbook defines the pre-deployment validation, migration safety rules, heal
 4. **Migration Review**: Review Prisma migration SQL files for additive safety and table lock impact.
 5. **Deployment Execution**: Deploy NestJS backend and Next.js frontend builds (`nest build` & `next build`).
 6. **Health Check Verification**: Verify `/api/v1/health` returns `status: healthy`.
-7. **Readiness Check Verification**: Verify `/api/v1/readiness` returns `status: ready` and `database: connected`.
+7. **Readiness Check Verification**: Verify `/api/v1/health/ready` returns `status: ready` and `database: connected`.
 8. **Smoke Testing**: Execute non-mutating smoke tests across authentication, appointments, and governance endpoints.
 9. **Rollback Decision Point**: Evaluate smoke test results and telemetry error rates within 15-minute window.
 10. **Post-Deployment Monitoring**: Monitor operational metrics, error rates, and latency for 60 minutes.

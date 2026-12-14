@@ -1,10 +1,9 @@
 /** @type {import('next').NextConfig} */
-const backendInternalUrl = (
-  process.env.BACKEND_INTERNAL_URL || 'http://localhost:4000'
-).replace(/\/+$/, '');
+const { resolveBackendInternalUrl } = require('./backend-proxy.config');
 
 const nextConfig = {
   async rewrites() {
+    const backendInternalUrl = resolveBackendInternalUrl(process.env);
     return [
       {
         source: '/api/:path*',

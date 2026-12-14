@@ -1,5 +1,12 @@
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 import { UserRole } from '../../common/enums/user-role.enum';
+
+export const SELF_REGISTER_ROLES = [
+  UserRole.PATIENT,
+  UserRole.DOCTOR,
+  UserRole.HOSPITAL_STAFF,
+  UserRole.HOSPITAL_ADMIN,
+] as const;
 
 export class RegisterDto {
   @IsEmail({}, { message: 'Please provide a valid email address' })
@@ -10,7 +17,9 @@ export class RegisterDto {
   @MinLength(8, { message: 'Password must be at least 8 characters long' })
   password: string;
 
-  @IsEnum(UserRole, { message: 'Role must be PATIENT, DOCTOR, HOSPITAL_STAFF, or HOSPITAL_ADMIN' })
+  @IsIn(SELF_REGISTER_ROLES, {
+    message: 'Role must be PATIENT, DOCTOR, HOSPITAL_STAFF, or HOSPITAL_ADMIN',
+  })
   role: UserRole;
 
   // Patient Fields

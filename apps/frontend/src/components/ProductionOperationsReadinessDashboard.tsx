@@ -49,8 +49,8 @@ export function ProductionOperationsReadinessDashboard() {
     setError(null);
     try {
       const [dataReadiness, dataDr] = await Promise.all([
-        apiRequest('/v1/system/readiness-check?hospitalId=hosp-main-001'),
-        apiRequest('/v1/system/disaster-recovery?hospitalId=hosp-main-001'),
+        apiRequest('/v1/system/readiness-check'),
+        apiRequest('/v1/system/disaster-recovery'),
       ]);
       setReport(dataReadiness);
       setDrStatus(dataDr.drStatus || dataDr);
@@ -114,9 +114,6 @@ export function ProductionOperationsReadinessDashboard() {
             </span>
             <span className="bg-slate-800 text-slate-300 px-3 py-1.5 rounded border border-slate-700">
               Version: <strong className="text-blue-300">{report?.version || '1.0.0-m48'}</strong>
-            </span>
-            <span className="bg-slate-800 text-slate-300 px-3 py-1.5 rounded border border-slate-700">
-              Commit: <strong className="text-purple-300">b476f4c</strong>
             </span>
             <span className="bg-emerald-950 text-emerald-300 px-3 py-1.5 rounded border border-emerald-800">
               PostgreSQL Canonical (SQLite: 0)
