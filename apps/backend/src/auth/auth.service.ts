@@ -317,8 +317,11 @@ export class AuthService {
   }
 
   async requestPasswordReset(email: string) {
+    const emailDisabled = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase() === 'disabled';
     const genericResponse = {
-      message: 'If an account exists for this email, password reset instructions have been sent.',
+      message: emailDisabled
+        ? 'If an account exists for this email, password reset email delivery is currently disabled.'
+        : 'If an account exists for this email, password reset instructions have been sent.',
     };
 
     const targetEmail = (email || '').toLowerCase().trim();
@@ -342,24 +345,28 @@ export class AuthService {
         { expiresIn: '15m' },
       );
 
-      await this.auditService.log({
-        actorId: user.id,
-        role: user.role,
-        action: 'PASSWORD_RESET_REQUESTED',
-        resource: `PASSWORD_RESET:${jtiHash}`,
-        details: 'Password reset token hashed and queued for email delivery (expires in 15m)',
-      });
-
+      let deliveryDetails = 'Password reset token hashed and queued for email delivery (expires in 15m)';
       if (this.emailService) {
         const delivery = await this.emailService.sendPasswordResetEmail({
           toEmail: user.email,
           rawToken: resetToken,
           expiresMinutes: 15,
         });
-        if (!delivery.delivered && delivery.provider !== 'dev_preview') {
+        if (!delivery.delivered && delivery.provider === 'disabled') {
+          deliveryDetails = 'Password reset requested; outbound email delivery disabled';
+        } else if (!delivery.delivered && delivery.provider !== 'dev_preview') {
           this.logger.warn(`Password reset email delivery unsuccessful (${delivery.provider}): ${delivery.reason || 'unavailable'}`);
+          deliveryDetails = `Password reset requested; outbound email delivery failed (${delivery.provider})`;
         }
       }
+
+      await this.auditService.log({
+        actorId: user.id,
+        role: user.role,
+        action: 'PASSWORD_RESET_REQUESTED',
+        resource: `PASSWORD_RESET:${jtiHash}`,
+        details: deliveryDetails,
+      });
     }
 
     return genericResponse;

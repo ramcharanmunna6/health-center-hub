@@ -81,7 +81,9 @@ export class EmailService {
       return 'disabled';
     }
     if (restricted) {
-      this.logger.error('EMAIL_PROVIDER is required in production/pilot environments (must be "resend" or "webhook").');
+      this.logger.error(
+        'EMAIL_PROVIDER is required in production/pilot environments (must be "resend", "webhook", or "disabled").',
+      );
       return 'disabled';
     }
     return 'dev_preview';
@@ -169,6 +171,31 @@ export class EmailService {
     `.trim();
   }
 
+  private checkPreDispatchPolicy(logLabel: string, maskedRecipient: string): EmailDeliveryResult | null {
+    const restricted = this.isRestrictedEnv();
+    const configured = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+
+    if (restricted && configured === 'dev_preview') {
+      this.logger.error(`Rejected EMAIL_PROVIDER=dev_preview in production/pilot for ${maskedRecipient}.`);
+      return {
+        delivered: false,
+        provider: 'disabled',
+        reason: 'EMAIL_PROVIDER=dev_preview is prohibited in production/pilot environments.',
+      };
+    }
+
+    if (configured === 'disabled') {
+      this.logger.warn(`Email delivery disabled; ${logLabel} not emailed to ${maskedRecipient}.`);
+      return {
+        delivered: false,
+        provider: 'disabled',
+        reason: 'Email delivery is disabled (EMAIL_PROVIDER=disabled).',
+      };
+    }
+
+    return null;
+  }
+
   private async dispatchHtmlEmail(params: {
     toEmail: string;
     subject: string;
@@ -178,16 +205,10 @@ export class EmailService {
     expiresAt?: Date;
   }): Promise<EmailDeliveryResult> {
     const restricted = this.isRestrictedEnv();
-    const configured = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
     const maskedRecipient = this.maskEmail(params.toEmail);
-
-    if (restricted && configured === 'dev_preview') {
-      this.logger.error(`Rejected EMAIL_PROVIDER=dev_preview in production/pilot for ${maskedRecipient}.`);
-      return {
-        delivered: false,
-        provider: 'disabled',
-        reason: 'EMAIL_PROVIDER=dev_preview is prohibited in production/pilot environments.',
-      };
+    const blocked = this.checkPreDispatchPolicy(params.logLabel, maskedRecipient);
+    if (blocked) {
+      return blocked;
     }
 
     const provider = this.resolveProvider();
@@ -310,17 +331,10 @@ export class EmailService {
   }
 
   async sendPasswordResetEmail(input: PasswordResetEmailInput): Promise<EmailDeliveryResult> {
-    const restricted = this.isRestrictedEnv();
-    const configured = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
     const maskedRecipient = this.maskEmail(input.toEmail);
-
-    if (restricted && configured === 'dev_preview') {
-      this.logger.error(`Rejected EMAIL_PROVIDER=dev_preview in production/pilot for ${maskedRecipient}.`);
-      return {
-        delivered: false,
-        provider: 'disabled',
-        reason: 'EMAIL_PROVIDER=dev_preview is prohibited in production/pilot environments.',
-      };
+    const blocked = this.checkPreDispatchPolicy('Password reset email', maskedRecipient);
+    if (blocked) {
+      return blocked;
     }
 
     const frontendCheck = this.resolveFrontendBaseUrl();
@@ -346,17 +360,10 @@ export class EmailService {
   }
 
   async sendCaregiverInvitationEmail(input: CaregiverInvitationEmailInput): Promise<EmailDeliveryResult> {
-    const restricted = this.isRestrictedEnv();
-    const configured = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
     const maskedRecipient = this.maskEmail(input.toEmail);
-
-    if (restricted && configured === 'dev_preview') {
-      this.logger.error(`Rejected EMAIL_PROVIDER=dev_preview in production/pilot for ${maskedRecipient}.`);
-      return {
-        delivered: false,
-        provider: 'disabled',
-        reason: 'EMAIL_PROVIDER=dev_preview is prohibited in production/pilot environments.',
-      };
+    const blocked = this.checkPreDispatchPolicy('Caregiver invitation', maskedRecipient);
+    if (blocked) {
+      return blocked;
     }
 
     const frontendCheck = this.resolveFrontendBaseUrl();

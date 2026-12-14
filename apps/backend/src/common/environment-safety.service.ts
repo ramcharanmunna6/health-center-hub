@@ -149,9 +149,13 @@ export class EnvironmentSafetyService {
 
       const emailProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
       if (!emailProvider) {
-        missingRequired.push('EMAIL_PROVIDER (Explicit EMAIL_PROVIDER ["resend" | "webhook"] is required in production/pilot)');
+        missingRequired.push(
+          'EMAIL_PROVIDER (Explicit EMAIL_PROVIDER ["resend" | "webhook" | "disabled"] is required in production/pilot)',
+        );
       } else if (emailProvider === 'dev_preview') {
         missingRequired.push('EMAIL_PROVIDER (dev_preview is prohibited in production/pilot environments)');
+      } else if (emailProvider === 'disabled') {
+        warnings.push('EMAIL_PROVIDER=disabled configured in production/pilot; outbound email delivery is disabled.');
       } else if (emailProvider === 'resend') {
         if (!(process.env.RESEND_API_KEY || '').trim()) {
           missingRequired.push('RESEND_API_KEY (Required when EMAIL_PROVIDER=resend)');
@@ -167,7 +171,7 @@ export class EnvironmentSafetyService {
         }
       } else {
         missingRequired.push(
-          `EMAIL_PROVIDER (Unsupported email provider "${emailProvider}"; supported production providers: "resend", "webhook")`,
+          `EMAIL_PROVIDER (Unsupported email provider "${emailProvider}"; supported production providers: "resend", "webhook", "disabled")`,
         );
       }
 

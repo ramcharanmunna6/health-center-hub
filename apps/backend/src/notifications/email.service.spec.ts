@@ -186,4 +186,146 @@ describe('EmailService & EnvironmentSafetyService', () => {
 
     expect(safety.validatePublicHttpsUrl('https://hooks.healthcenterhub.example/email', 'EMAIL_WEBHOOK_URL').valid).toBe(true);
   });
+
+  describe('Production EMAIL_PROVIDER=disabled policy', () => {
+    const configureValidBaseProdEnv = (nodeEnv = 'production') => {
+      process.env.NODE_ENV = nodeEnv;
+      process.env.DATABASE_URL = 'postgresql://user:pass@db.example.com:6543/postgres?pgbouncer=true&sslmode=require';
+      process.env.DIRECT_URL = 'postgresql://user:pass@db.example.com:5432/postgres?sslmode=require';
+      process.env.JWT_SECRET = 'p72b_valid_production_secret_with_more_than_32_characters_123456';
+      process.env.FRONTEND_URL = 'https://app.healthcenterhub.example';
+      process.env.CORS_ORIGINS = 'https://app.healthcenterhub.example';
+      process.env.SUPABASE_URL = 'https://example.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key-test';
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_FROM;
+      delete process.env.EMAIL_WEBHOOK_URL;
+      delete process.env.SKIP_SCHEMA_READINESS_CHECK;
+    };
+
+    it('passes EnvironmentSafetyService in PRODUCTION and PILOT when EMAIL_PROVIDER=disabled without weakening other checks', () => {
+      const safety = new EnvironmentSafetyService();
+
+      for (const envName of ['production', 'pilot', 'pilot-staging']) {
+        configureValidBaseProdEnv(envName);
+        process.env.EMAIL_PROVIDER = 'disabled';
+
+        const valid = safety.validateEnvironment();
+        expect(valid.isValid).toBe(true);
+        expect(valid.missingRequired).toHaveLength(0);
+        expect(valid.warnings.some((w) => w.includes('EMAIL_PROVIDER=disabled'))).toBe(true);
+        expect(() => safety.assertProductionSafety()).not.toThrow();
+
+        // Other mandatory security checks remain strictly enforced
+        process.env.DATABASE_URL = 'postgresql://user:pass@db.example.com:6543/postgres?pgbouncer=true';
+        expect(safety.validateEnvironment().isValid).toBe(false);
+
+        configureValidBaseProdEnv(envName);
+        process.env.EMAIL_PROVIDER = 'disabled';
+        process.env.JWT_SECRET = 'short';
+        expect(safety.validateEnvironment().isValid).toBe(false);
+      }
+    });
+
+    it('still rejects empty, dev_preview, unsupported providers, and incomplete resend/webhook configs in PRODUCTION', () => {
+      const safety = new EnvironmentSafetyService();
+
+      configureValidBaseProdEnv('production');
+      process.env.EMAIL_PROVIDER = '';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+
+      process.env.EMAIL_PROVIDER = 'dev_preview';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+
+      for (const unsupported of ['smtp', 'mailgun', 'sendgrid']) {
+        process.env.EMAIL_PROVIDER = unsupported;
+        expect(safety.validateEnvironment().isValid).toBe(false);
+      }
+
+      process.env.EMAIL_PROVIDER = 'resend';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+      process.env.RESEND_API_KEY = 're_test_123';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+
+      delete process.env.RESEND_API_KEY;
+      process.env.EMAIL_PROVIDER = 'webhook';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+      process.env.EMAIL_WEBHOOK_URL = 'http://mailer.example.com/hook';
+      expect(safety.validateEnvironment().isValid).toBe(false);
+    });
+
+    it('returns delivered=false, makes zero network calls, and never exposes tokens when EMAIL_PROVIDER=disabled', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      try {
+        for (const envName of ['production', 'pilot']) {
+          configureValidBaseProdEnv(envName);
+          process.env.EMAIL_PROVIDER = 'disabled';
+
+          const svc = new EmailService();
+          const inviteToken = 'tok_inv_' + 'a'.repeat(56);
+          const resetToken = 'tok_rst_' + 'b'.repeat(56);
+
+          const inviteRes = await svc.sendCaregiverInvitationEmail({
+            toEmail: 'caregiver@example.com',
+            patientName: 'Alice Patient',
+            relationshipType: 'FAMILY_MEMBER',
+            grantedScopes: ['APPOINTMENTS'],
+            expiresAt: new Date(Date.now() + 86400000),
+            rawToken: inviteToken,
+          });
+          expect(inviteRes.delivered).toBe(false);
+          expect(inviteRes.provider).toBe('disabled');
+          expect(inviteRes.previewLink).toBeUndefined();
+          expect(JSON.stringify(inviteRes)).not.toContain(inviteToken);
+
+          const resetRes = await svc.sendPasswordResetEmail({
+            toEmail: 'patient@example.com',
+            rawToken: resetToken,
+            expiresMinutes: 15,
+          });
+          expect(resetRes.delivered).toBe(false);
+          expect(resetRes.provider).toBe('disabled');
+          expect(resetRes.previewLink).toBeUndefined();
+          expect(JSON.stringify(resetRes)).not.toContain(resetToken);
+        }
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('preserves active resend and webhook delivery when configured in production', async () => {
+      configureValidBaseProdEnv('production');
+      process.env.EMAIL_PROVIDER = 'resend';
+      process.env.RESEND_API_KEY = 're_test_valid_key';
+      process.env.EMAIL_FROM = 'Health Center Hub <noreply@healthcenterhub.example>';
+
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, status: 200 } as any);
+      try {
+        const svc = new EmailService();
+        const resendRes = await svc.sendCaregiverInvitationEmail({
+          toEmail: 'cg@example.com',
+          patientName: 'Alice Patient',
+          relationshipType: 'FAMILY_MEMBER',
+          grantedScopes: ['APPOINTMENTS'],
+          expiresAt: new Date(Date.now() + 86400000),
+          rawToken: 'e'.repeat(64),
+        });
+        expect(resendRes).toEqual({ delivered: true, provider: 'resend' });
+
+        process.env.EMAIL_PROVIDER = 'webhook';
+        process.env.EMAIL_WEBHOOK_URL = 'https://mailer.healthcenterhub.example/hook';
+        const webhookRes = await svc.sendPasswordResetEmail({
+          toEmail: 'p@example.com',
+          rawToken: 'f'.repeat(64),
+          expiresMinutes: 15,
+        });
+        expect(webhookRes).toEqual({ delivered: true, provider: 'webhook' });
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
 });

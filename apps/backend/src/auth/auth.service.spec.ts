@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { JwtService, JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuditService } from '../audit/audit.service';
+import { EmailService } from '../notifications/email.service';
 import { UserRole } from '../common/enums/user-role.enum';
 import { resolveJwtSecret } from '../common/env/environment.util';
 import {
@@ -589,5 +590,57 @@ describe('AuthService, AuthController & HttpOnly Cookie Authentication', () => {
       expect(doctorsStore).toHaveLength(0);
       expect(auditService.log).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_REGISTERED' }));
     });
+  });
+
+  describe('Deferred Production Email Policy (EMAIL_PROVIDER=disabled)', () => {
+    const origEnv = process.env;
+
+    beforeEach(() => {
+      process.env = { ...origEnv };
+    });
+
+    afterEach(() => {
+      process.env = origEnv;
+    });
+
+    it('requestPasswordReset does not claim email was sent, makes no network call, and prevents account enumeration when EMAIL_PROVIDER=disabled', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.EMAIL_PROVIDER = 'disabled';
+      process.env.FRONTEND_URL = 'https://app.healthcenterhub.example';
+
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      try {
+        const authWithRealEmail = new AuthService(
+          prismaService,
+          jwtService,
+          auditService,
+          new EmailService(),
+        );
+
+        usersStore.push({
+          id: 'user-reset-disabled-1',
+          email: 'patient.disabled@test.demo',
+          passwordHash: await bcrypt.hash('StrongPassword123!', 10),
+          role: UserRole.PATIENT,
+        });
+
+        const unknownRes = await authWithRealEmail.requestPasswordReset('nobody@test.demo');
+        const knownRes = await authWithRealEmail.requestPasswordReset('patient.disabled@test.demo');
+
+        expect(knownRes).toEqual(unknownRes);
+        expect(knownRes.message).toContain('disabled');
+        expect(knownRes.message.toLowerCase()).not.toContain('have been sent');
+        expect((knownRes as any).resetToken).toBeUndefined();
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(auditService.log).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'PASSWORD_RESET_REQUESTED',
+            details: expect.stringContaining('disabled'),
+          }),
+        );
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    }, 15000);
   });
 });

@@ -812,5 +812,61 @@ describe('CaregiversService & Caregiver Security Architecture', () => {
         } as any),
       ).rejects.toThrow(ConflictException);
     });
+
+    it('creates pending invitation without claiming email delivery or calling fetch when EMAIL_PROVIDER=disabled in production', async () => {
+      const origNodeEnv = process.env.NODE_ENV;
+      const origEmailProvider = process.env.EMAIL_PROVIDER;
+      const origFrontendUrl = process.env.FRONTEND_URL;
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      try {
+        process.env.NODE_ENV = 'production';
+        process.env.EMAIL_PROVIDER = 'disabled';
+        process.env.FRONTEND_URL = 'https://app.healthcenterhub.example';
+
+        prisma.patient.findUnique.mockResolvedValueOnce(mockPatientA);
+        prisma.caregiverAccess.findMany.mockResolvedValueOnce([]);
+        prisma.caregiverAccess.create.mockImplementationOnce(({ data }) =>
+          Promise.resolve({ id: 'cg-acc-disabled-1', ...data }),
+        );
+
+        const svcWithRealEmail = new CaregiversService(
+          prisma,
+          auditService,
+          notificationsService,
+          new EmailService(),
+        );
+
+        const res: any = await svcWithRealEmail.inviteCaregiver(
+          { id: mockPatientA.userId, role: 'PATIENT' } as any,
+          {
+            email: 'disabled.cg@example.com',
+            relationshipType: 'FAMILY_MEMBER' as any,
+            grantedScopes: [CaregiverScope.APPOINTMENTS],
+            duration: '7_DAYS',
+          } as any,
+        );
+
+        expect(res.id).toBe('cg-acc-disabled-1');
+        expect(res.status).toBe(CaregiverStatus.PENDING);
+        expect(res.invitationToken).toBeUndefined();
+        expect(res.emailDelivery).toEqual(
+          expect.objectContaining({
+            delivered: false,
+            provider: 'disabled',
+          }),
+        );
+        expect(res.emailDelivery.previewLink).toBeUndefined();
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = origNodeEnv;
+        if (origEmailProvider === undefined) delete process.env.EMAIL_PROVIDER;
+        else process.env.EMAIL_PROVIDER = origEmailProvider;
+        if (origFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+        else process.env.FRONTEND_URL = origFrontendUrl;
+      }
+    });
   });
 });
